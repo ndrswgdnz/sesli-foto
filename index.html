@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Sesli Foto">
 <title>Sesli Foto</title>
-<meta name="claude:search" content="Telefon kamerasıyla fotoğraf çekerken aynı anda o anın sesini de kaydeden bir uygulama. Deklanşöre basmadan birkaç saniye önceki ve sonraki ses fotoğrafa eklenir. Galeride fotoğrafa dokununca sesi çalar; video olarak paylaşılabilir. Canlı fotoğraf benzeri, sesli fotoğraf kamerası.">
+<meta name="claude:search" content="Telefon kamerasıyla fotoğraf çekerken aynı anda o anın sesini de kaydeden bir uygulama. Deklanşöre basmadan birkaç saniye önceki ve sonraki ses fotoğrafa eklenir. Galeride fotoğrafa dokununca sesi çalar; video olarak paylaşılabilir. Fotoğrafa film altyazısı gibi replik yazılabilir, replik kendi sesinle kaydedilip kalın, ince, yankı, robot efektleri ve komik seslerle süslenebilir. Canlı fotoğraf benzeri, sesli fotoğraf kamerası.">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -77,6 +77,19 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #when{color:var(--mute);font-size:14px;flex:1}
 .act{display:flex;gap:6px}
 .act button{border-radius:999px;background:#ffffff14;padding:8px 14px;font-size:14px;white-space:nowrap}
+#cap{position:absolute;left:5%;right:5%;bottom:16px;text-align:center;font-weight:800;font-size:clamp(20px,5.5vw,30px);line-height:1.2;color:#ffe24a;text-shadow:0 0 4px #000,2px 2px 0 #000,-2px 2px 0 #000,2px -2px 0 #000,-2px -2px 0 #000;pointer-events:none;white-space:pre-line}
+#fun{background:var(--acc);color:#1b0c07;font-weight:800}
+#sheet{position:fixed;inset:0;background:#0009;display:none;align-items:flex-end;z-index:7}
+#sheet>div{background:var(--card);width:100%;max-width:640px;margin:0 auto;border-radius:20px 20px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
+#sheet h3{margin:14px 0 8px;font-size:16px}
+#sheet h3:first-child{margin-top:0}
+#sheet small{color:var(--mute);font-size:13px;display:block;margin-top:-4px;margin-bottom:8px}
+#capIn{width:100%;font:inherit;font-size:16px;border-radius:12px;border:1px solid #ffffff2e;background:#0e0f12;color:var(--ink);padding:10px 12px;resize:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{border-radius:999px;background:#ffffff14;padding:6px 14px;font-size:14px;min-height:38px}
+.chips button.sel{background:var(--acc);color:#1b0c07;font-weight:700}
+#recV.on{background:#e5383b;color:#fff;font-weight:700}
+.sbtns{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
 #toast{position:fixed;left:50%;bottom:calc(120px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#fff;color:#111;padding:10px 18px;border-radius:999px;font-weight:700;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;white-space:nowrap}
 #dlg{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:8;padding:24px}
 #dlg div{background:var(--card);border-radius:18px;padding:20px;max-width:320px;width:100%}
@@ -133,12 +146,13 @@ svg.i{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke
     <button id="back2" aria-label="Galeriye dön"><svg class="i" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
     <h2 id="vtitle" style="font-size:17px"></h2>
   </div>
-  <div id="ph"><img id="pimg" alt="Sesli fotoğraf"></div>
+  <div id="ph"><img id="pimg" alt="Sesli fotoğraf"><div id="cap"></div></div>
   <div id="vbar">
     <div id="wave" aria-label="Ses dalgası, dokunarak ileri sar"></div>
     <div class="row">
       <button id="play" aria-label="Sesi çal"><svg class="i" viewBox="0 0 24 24" id="pico"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg></button>
       <span id="when"></span>
+      <button id="fun" style="border-radius:999px;padding:8px 18px">Eğlenceli yap</button>
     </div>
     <div class="act">
       <button id="share">Video olarak paylaş</button>
@@ -148,6 +162,21 @@ svg.i{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke
   </div>
 </section>
 
+<div id="sheet"><div role="dialog" aria-label="Eğlenceli yap">
+  <h3>Replik</h3>
+  <small>Film altyazısı gibi fotoğrafın altına yazılır. İstediğin repliği yaz.</small>
+  <textarea id="capIn" rows="2" maxlength="120" placeholder="Repliğini yaz…"></textarea>
+  <div class="chips" id="capChips" style="margin-top:8px"></div>
+  <h3>Hangi ses çalsın?</h3>
+  <div class="chips" id="srcChips"></div>
+  <div class="chips" style="margin-top:8px"><button id="recV">Repliği kendi sesimle kaydet</button></div>
+  <small id="recInfo" style="margin-top:6px"></small>
+  <h3>Ses efekti</h3>
+  <div class="chips" id="fxChips"></div>
+  <h3>Sonuna komik ses</h3>
+  <div class="chips" id="sfxChips"></div>
+  <div class="sbtns"><button class="ghost" id="sNo">Vazgeç</button><button class="big" id="sOk" style="padding:10px 24px;font-size:16px">Uygula</button></div>
+</div></div>
 <div id="dlg"><div><p id="dlgT"></p><div class="row"><button class="ghost" id="no">Vazgeç</button><button class="big" id="yes" style="padding:10px 22px;font-size:16px">Sil</button></div></div></div>
 <div id="toast"></div>
 <audio id="aud" preload="auto"></audio>
@@ -252,13 +281,16 @@ async function finishCapture(){
   pcm.set(cp.pre,0);let o=cp.pre.length;
   for(const ch of cp.chunks){const n=Math.min(ch.length,len-o);if(n<=0)break;pcm.set(ch.subarray(0,n),o);o+=n}
   const rate=ac.sampleRate,audio=wav(pcm,rate);
-  const peaks=[],N=64,step=Math.floor(len/N);let mx=0.0001;
-  for(let i=0;i<N;i++){let m=0;for(let j=i*step;j<(i+1)*step;j+=16)m=Math.max(m,Math.abs(pcm[j]||0));peaks.push(m);mx=Math.max(mx,m)}
-  const shot={id:Date.now(),photo:cp.photo,audio,thumb:cp.thumb,dur:len/rate,peaks:peaks.map(p=>+(p/mx).toFixed(3)),w:cp.w,h:cp.h};
+  const shot={id:Date.now(),photo:cp.photo,audio,thumb:cp.thumb,dur:len/rate,peaks:peaksOf(pcm),w:cp.w,h:cp.h};
   try{await tx('readwrite',s=>s.put(shot));shots.unshift(shot);renderGrid();toast('Sesli fotoğraf kaydedildi')}
   catch(e){toast('Kaydedilemedi: telefonda yer kalmamış olabilir')}
   $('rec').style.display='none';$('ring').style.strokeDashoffset=232.5;
   $('shut').classList.remove('busy');busy=false;
+}
+function peaksOf(pcm){
+  const N=64,step=Math.max(1,Math.floor(pcm.length/N)),peaks=[];let mx=0.0001;
+  for(let i=0;i<N;i++){let m=0;for(let j=i*step;j<(i+1)*step&&j<pcm.length;j+=16)m=Math.max(m,Math.abs(pcm[j]));peaks.push(m);mx=Math.max(mx,m)}
+  return peaks.map(p=>+(p/mx).toFixed(3));
 }
 function wav(f,rate){
   const b=new ArrayBuffer(44+f.length*2),d=new DataView(b);
@@ -279,16 +311,133 @@ function renderGrid(){
   $('thumb').style.backgroundImage=shots[0]?`url("${shots[0].thumb}")`:'none';
 }
 let urls=[];
-function openView(s){
+async function openView(s){
   cur=s;urls.forEach(URL.revokeObjectURL);
-  const pu=URL.createObjectURL(s.photo),au=URL.createObjectURL(s.audio);urls=[pu,au];
-  $('pimg').src=pu;$('aud').src=au;$('vtitle').textContent=fmt(s.id);
-  $('when').textContent=Math.round(s.dur)+' saniyelik ses';
-  $('wave').innerHTML=s.peaks.map(p=>`<b style="height:${Math.max(4,p*56)}px"></b>`).join('');
+  const pu=URL.createObjectURL(s.photo);urls=[pu];
+  $('pimg').src=pu;$('vtitle').textContent=fmt(s.id);
+  $('cap').textContent=s.caption||'';
   show('view');
+  $('when').textContent='Ses hazırlanıyor…';
+  let m;try{m=await audioOf(s)}catch(e){m={blob:s.audio,peaks:s.peaks,dur:s.dur};toast('Efekt uygulanamadı')}
+  if(cur!==s)return;
+  const au=URL.createObjectURL(m.blob);urls.push(au);$('aud').src=au;
+  $('when').textContent=Math.round(m.dur)+' saniyelik ses'+(needsMix(s)?' · efektli':'');
+  $('wave').innerHTML=m.peaks.map(p=>`<b style="height:${Math.max(4,p*56)}px"></b>`).join('');
   $('aud').currentTime=0;$('aud').play().catch(()=>{});
 }
+
+/* ---------- eğlence: replik, kendi sesin, efektler, komik sesler ---------- */
+const FX=[{k:'normal',l:'Normal'},{k:'kalin',l:'Kalın ses'},{k:'ince',l:'İnce ses'},{k:'yanki',l:'Yankı'},{k:'robot',l:'Robot'},{k:'ters',l:'Tersten'}];
+const CAPS=['Ben bu işe girmem abi!','Olmaz öyle saçma şey!','Kader bizi bir araya getirdi…','Hayır! Bu son olamaz!','Yıllar sonra…','Bunu kimseye söyleme.'];
+let pctx=null;const PC=()=>pctx||(pctx=new (window.AudioContext||window.webkitAudioContext)());
+const OAC=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+function decode(blob){return blob.arrayBuffer().then(b=>new Promise((ok,no)=>{const r=PC().decodeAudioData(b,ok,no);if(r&&r.then)r.then(ok,no)}))}
+function needsMix(s){return (s.fx&&s.fx!=='normal')||(s.sfx&&s.sfx!=='yok')||(s.src==='voice'&&!!s.voice)}
+async function audioOf(s){
+  if(!needsMix(s))return {blob:s.audio,peaks:s.peaks,dur:s.dur};
+  if(s._mix)return s._mix;
+  const r=await renderMix(s),pcm=r.getChannelData(0);
+  let mx=0;for(let i=0;i<pcm.length;i+=4)mx=Math.max(mx,Math.abs(pcm[i]));
+  if(mx>.98)for(let i=0;i<pcm.length;i++)pcm[i]*=.98/mx;
+  return s._mix={blob:wav(pcm,r.sampleRate),peaks:peaksOf(pcm),dur:r.duration};
+}
+async function renderMix(s){
+  let buf=await decode(s.src==='voice'&&s.voice?s.voice:s.audio);
+  const sr=buf.sampleRate,fx=s.fx||'normal';
+  if(fx==='ters'){const o=new OAC(1,buf.length,sr).createBuffer(1,buf.length,sr),a=buf.getChannelData(0),d=o.getChannelData(0);for(let i=0;i<a.length;i++)d[i]=a[a.length-1-i];buf=o}
+  const rate={kalin:.72,ince:1.6}[fx]||1;
+  const bd=buf.duration/rate,tail=fx==='yanki'?1.3:0,sf=SFX.find(x=>x.k===s.sfx);
+  const len=bd+tail+(sf&&sf.d?sf.d+.15:0);
+  const o=new OAC(1,Math.ceil(len*sr),sr);
+  const src=o.createBufferSource();src.buffer=buf;src.playbackRate.value=rate;
+  if(fx==='yanki'){
+    const dl=o.createDelay(1);dl.delayTime.value=.27;const fb=o.createGain();fb.gain.value=.45;const wet=o.createGain();wet.gain.value=.6;
+    src.connect(o.destination);src.connect(dl);dl.connect(fb);fb.connect(dl);dl.connect(wet);wet.connect(o.destination);
+  }else if(fx==='robot'){
+    const g=o.createGain();g.gain.value=0;const os=o.createOscillator();os.frequency.value=48;os.connect(g.gain);os.start(0);
+    const b=o.createGain();b.gain.value=1.6;src.connect(g);g.connect(b);b.connect(o.destination);
+  }else src.connect(o.destination);
+  src.start(0);
+  if(sf&&sf.f)sf.f(o,bd+tail+.1);
+  return o.startRendering?await new Promise((ok,no)=>{o.oncomplete=e=>ok(e.renderedBuffer);const r=o.startRendering();if(r&&r.then)r.then(ok,no)}):null;
+}
+/* kendi ürettiğimiz komik sesler (telifsiz) */
+function tone(o,{type='sine',f,f2,t,d,v=.3,lp,vib,vf=6,a=.01}){
+  const os=o.createOscillator();os.type=type;os.frequency.setValueAtTime(f,t);
+  if(f2)os.frequency.exponentialRampToValueAtTime(f2,t+d);
+  if(vib){const l=o.createOscillator(),lg=o.createGain();l.frequency.value=vf;lg.gain.value=vib;l.connect(lg);lg.connect(os.frequency);l.start(t);l.stop(t+d)}
+  const g=o.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+a);g.gain.setValueAtTime(v,t+Math.max(a,d*.6));g.gain.exponentialRampToValueAtTime(.001,t+d);
+  let n=os;if(lp){const fl=o.createBiquadFilter();fl.type='lowpass';fl.frequency.value=lp;os.connect(fl);n=fl}
+  n.connect(g);g.connect(o.destination);os.start(t);os.stop(t+d+.05);
+}
+function noise(o,{t,d,v=.3,hp=5000}){
+  const b=o.createBuffer(1,Math.ceil(o.sampleRate*d),o.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=Math.random()*2-1;
+  const s=o.createBufferSource();s.buffer=b;const fl=o.createBiquadFilter();fl.type='highpass';fl.frequency.value=hp;
+  const g=o.createGain();g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);s.connect(fl);fl.connect(g);g.connect(o.destination);s.start(t);
+}
+const SFX=[
+  {k:'yok',l:'Yok'},
+  {k:'badum',l:'Ba-dum-tss',d:1.5,f:(o,t)=>{tone(o,{f:190,f2:90,t,d:.25,v:.6});tone(o,{f:150,f2:70,t:t+.2,d:.3,v:.6});noise(o,{t:t+.45,d:1,v:.35})}},
+  {k:'tada',l:'Ta-daa!',d:1.6,f:(o,t)=>{for(const f of[392,523])tone(o,{type:'sawtooth',f,t,d:.14,v:.12,lp:2500});for(const f of[523,659,784])tone(o,{type:'sawtooth',f,t:t+.18,d:1.3,v:.11,lp:2800,vib:4})}},
+  {k:'trombon',l:'Hüzünlü trombon',d:3,f:(o,t)=>{[294,277,262].forEach((f,i)=>tone(o,{type:'sawtooth',f,t:t+i*.5,d:.45,v:.22,lp:900}));tone(o,{type:'sawtooth',f:247,f2:233,t:t+1.5,d:1.4,v:.22,lp:900,vib:7,vf:5})}},
+  {k:'gerilim',l:'Gerilim',d:2.4,f:(o,t)=>{[[98,.35],[92,.35],[82,1.6]].reduce((x,[f,d])=>{tone(o,{type:'sawtooth',f,t:x,d,v:.35,lp:700});tone(o,{type:'square',f:f/2,t:x,d,v:.15,lp:400});return x+.42},t)}},
+  {k:'boing',l:'Boing',d:.9,f:(o,t)=>tone(o,{f:140,f2:420,t,d:.8,v:.45,vib:60,vf:14})},
+  {k:'duduk',l:'Kayan düdük',d:1.3,f:(o,t)=>{tone(o,{f:500,f2:1700,t,d:.55,v:.25});tone(o,{f:1700,f2:450,t:t+.55,d:.65,v:.25})}},
+  {k:'zil',l:'Zil',d:1.6,f:(o,t)=>{tone(o,{type:'triangle',f:1319,t,d:1.5,v:.3,a:.002});tone(o,{f:2637,t,d:.9,v:.12,a:.002})}}
+];
+let draft=null,vrec=null;
+function chips(el,list,val,onPick){el.innerHTML='';for(const x of list){const b=document.createElement('button');b.textContent=x.l;b.classList.toggle('sel',x.k===val);b.onclick=()=>onPick(x.k);el.append(b)}}
+function paintSheet(){
+  chips($('srcChips'),[{k:'orig',l:'Fotoğrafın sesi'},...(draft.voice?[{k:'voice',l:'Benim sesim'}]:[])],draft.src,k=>{draft.src=k;paintSheet()});
+  chips($('fxChips'),FX,draft.fx,k=>{draft.fx=k;paintSheet()});
+  chips($('sfxChips'),SFX,draft.sfx,k=>{draft.sfx=k;paintSheet();previewSfx(k)});
+  $('recInfo').textContent=draft.voice?'Sesin kaydedildi. İstersen tekrar kaydedebilirsin.':'Repliği yüksek sesle, film karakteri gibi söyle. En fazla 15 saniye.';
+}
+$('capChips').innerHTML='';
+for(const c of CAPS){const b=document.createElement('button');b.textContent=c;b.onclick=()=>{$('capIn').value=c};$('capChips').append(b)}
+async function previewSfx(k){
+  const sf=SFX.find(x=>x.k===k);if(!sf||!sf.f)return;
+  try{const o=new OAC(1,Math.ceil(44100*(sf.d+.2)),44100);sf.f(o,.05);const r=await new Promise((ok,no)=>{o.oncomplete=e=>ok(e.renderedBuffer);const p=o.startRendering();if(p&&p.then)p.then(ok,no)});
+    const x=PC();await x.resume();const s=x.createBufferSource();s.buffer=r;s.connect(x.destination);s.start()}catch(e){}
+}
+$('fun').onclick=()=>{if(!cur)return;aud.pause();draft={caption:cur.caption||'',src:cur.src||'orig',fx:cur.fx||'normal',sfx:cur.sfx||'yok',voice:cur.voice||null};$('capIn').value=draft.caption;paintSheet();$('sheet').style.display='flex'};
+function stopVoice(){if(vrec&&vrec.state==='recording')vrec.stop()}
+$('recV').onclick=async()=>{
+  if(vrec&&vrec.state==='recording'){stopVoice();return}
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({audio:true});
+    const type=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
+    vrec=new MediaRecorder(st,type?{mimeType:type}:undefined);const parts=[];
+    vrec.ondataavailable=e=>e.data.size&&parts.push(e.data);
+    vrec.onstop=()=>{st.getTracks().forEach(t=>t.stop());clearTimeout(vrec.to);$('recV').classList.remove('on');$('recV').textContent='Repliği kendi sesimle kaydet';
+      if(parts.length){draft.voice=new Blob(parts,{type:parts[0].type||type});draft.src='voice'}paintSheet()};
+    vrec.start();vrec.to=setTimeout(stopVoice,15000);
+    $('recV').classList.add('on');$('recV').textContent='Kaydediliyor… bitirmek için dokun';
+  }catch(e){toast('Mikrofon açılamadı')}
+};
+$('sNo').onclick=()=>{stopVoice();$('sheet').style.display='none'};
+$('sOk').onclick=async()=>{
+  stopVoice();$('sheet').style.display='none';
+  Object.assign(cur,{caption:$('capIn').value.trim(),src:draft.src,fx:draft.fx,sfx:draft.sfx,voice:draft.voice});delete cur._mix;
+  try{const {_mix,...rec}=cur;await tx('readwrite',s=>s.put(rec))}catch(e){toast('Kaydedilemedi')}
+  openView(cur);
+};
+function drawCaption(g,W,H,text){
+  if(!text)return;
+  const fs=Math.round(Math.max(W,H)*.042);g.font=`800 ${fs}px Nunito, system-ui, sans-serif`;g.textAlign='center';g.textBaseline='bottom';
+  const lines=[];for(const para of text.split('\n')){let line='';for(const w of para.split(' ')){const t=line?line+' '+w:w;if(g.measureText(t).width>W*.9&&line){lines.push(line);line=w}else line=t}lines.push(line)}
+  g.lineJoin='round';g.lineWidth=fs*.2;g.strokeStyle='#000';g.fillStyle='#ffe24a';
+  lines.reverse().forEach((l,i)=>{const y=H-fs*.8-i*fs*1.2;g.strokeText(l,W/2,y);g.fillText(l,W/2,y)});
+}
+async function photoOut(s){
+  if(!s.caption)return s.photo;
+  const img=await createImageBitmap(s.photo),c=document.createElement('canvas');c.width=img.width;c.height=img.height;
+  const g=c.getContext('2d');g.drawImage(img,0,0);drawCaption(g,c.width,c.height,s.caption);
+  return new Promise(r=>c.toBlob(r,'image/jpeg',.9));
+}
 const aud=$('aud');
+function placeCap(){const im=$('pimg'),ph=$('ph');if(!im.naturalWidth)return;const k=Math.min(ph.clientWidth/im.naturalWidth,ph.clientHeight/im.naturalHeight);$('cap').style.bottom=((ph.clientHeight-im.naturalHeight*k)/2+14)+'px'}
+$('pimg').onload=placeCap;addEventListener('resize',placeCap);
 aud.ontimeupdate=()=>{if(!cur)return;const p=aud.currentTime/(aud.duration||cur.dur),bs=$('wave').children;for(let i=0;i<bs.length;i++)bs[i].classList.toggle('p',i/bs.length<p)};
 aud.onplay=aud.onpause=()=>{$('pico').innerHTML=aud.paused?'<path d="M7 4l13 8-13 8z" fill="currentColor"/>':'<path d="M7 4v16M17 4v16" stroke-width="4"/>'};
 aud.onended=()=>{for(const b of $('wave').children)b.classList.add('p')};
@@ -301,9 +450,9 @@ async function makeVideo(s){
   const img=await createImageBitmap(s.photo);
   const k=Math.min(1,1280/Math.max(img.width,img.height));
   const c=document.createElement('canvas');c.width=Math.round(img.width*k/2)*2;c.height=Math.round(img.height*k/2)*2;
-  const g=c.getContext('2d');const draw=()=>g.drawImage(img,0,0,c.width,c.height);draw();
+  const g=c.getContext('2d');const draw=()=>{g.drawImage(img,0,0,c.width,c.height);drawCaption(g,c.width,c.height,s.caption)};draw();
   const x=new (window.AudioContext||window.webkitAudioContext)();
-  const buf=await x.decodeAudioData(await s.audio.arrayBuffer());
+  const buf=await x.decodeAudioData(await (await audioOf(s)).blob.arrayBuffer());
   const src=x.createBufferSource();src.buffer=buf;const dest=x.createMediaStreamDestination();src.connect(dest);
   const stream=new MediaStream([...c.captureStream(30).getVideoTracks(),...dest.stream.getAudioTracks()]);
   const type=['video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t));
@@ -326,7 +475,7 @@ $('share').onclick=async()=>{
   }catch(e){toast(e.message||'Video oluşturulamadı')}
   b.disabled=false;b.textContent='Video olarak paylaş';
 };
-$('save').onclick=()=>{if(!cur)return;dl(cur.photo,'sesli-foto-'+cur.id+'.jpg');setTimeout(()=>dl(cur.audio,'sesli-foto-'+cur.id+'.wav'),600);toast('Fotoğraf ve ses indirildi')};
+$('save').onclick=async()=>{if(!cur)return;const s=cur;dl(await photoOut(s),'sesli-foto-'+s.id+'.jpg');const a=(await audioOf(s)).blob;setTimeout(()=>dl(a,'sesli-foto-'+s.id+'.wav'),600);toast('Fotoğraf ve ses indirildi')};
 $('del').onclick=()=>{$('dlgT').textContent='Bu sesli fotoğraf silinsin mi? Geri alınamaz.';$('dlg').style.display='flex'};
 $('no').onclick=()=>$('dlg').style.display='none';
 $('yes').onclick=async()=>{$('dlg').style.display='none';const id=cur.id;await tx('readwrite',s=>s.delete(id));shots=shots.filter(s=>s.id!==id);renderGrid();cur=null;show('gal');toast('Silindi')};

@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0b10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Müzik Video">
+<title>Müzik Video — Şarkından telifsiz video</title>
+<meta name="description" content="Şarkını yükle; yapay zeka yönetmen tempoyu, vuruşları ve ruh halini analiz edip tamamen özgün, telifsiz görsellerle müzik videosu üretsin.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<style>
+:root{--bg:#0b0b10;--ink:#f3f1f8;--mute:#9b98a8;--acc:#7c5cff;--acc2:#22d3ee;--card:#16161f;--line:#ffffff1f;color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1100px;margin:0 auto;padding:20px 16px 60px;display:grid;gap:18px}
+@media(min-width:900px){main{grid-template-columns:380px 1fr;align-items:start}#hero{grid-column:1/-1}}
+h1{font-size:32px;line-height:1.1;margin:0 0 6px;font-weight:800;letter-spacing:-.02em}
+h1 span{background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
+h2{font-size:15px;margin:0 0 10px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)}
+p{margin:0}
+.muted{color:var(--mute);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:12px}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:10px 16px;background:#ffffff14;font-weight:600}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.pri{background:linear-gradient(90deg,var(--acc),#a855f7);color:#fff}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
+select,input[type=text]{width:100%;min-height:44px;background:#0f0f16;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>*{flex:1}
+#drop{border:2px dashed #ffffff30;border-radius:14px;padding:22px;text-align:center;cursor:pointer;transition:.2s}
+#drop.over,#drop:hover{border-color:var(--acc);background:#7c5cff12}
+#drop b{display:block;font-size:17px}
+#file{display:none}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.stat{background:#0f0f16;border-radius:10px;padding:8px 10px}
+.stat small{display:block;color:var(--mute);font-size:12px}
+.stat strong{font-size:18px}
+#director{font-size:14px;line-height:1.55;background:#7c5cff14;border-left:3px solid var(--acc);padding:10px 12px;border-radius:8px}
+#stage{display:grid;gap:12px;justify-items:center}
+#cv{max-width:100%;max-height:72vh;border-radius:14px;background:#000;box-shadow:0 20px 60px #0008}
+.bar{width:100%;height:8px;background:#ffffff14;border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--acc),var(--acc2))}
+#out{display:none;width:100%}
+#out video{width:100%;max-height:60vh;border-radius:12px;background:#000}
+.note{font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding-top:10px}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header id="hero">
+    <h1>Şarkından <span>telifsiz video</span> üret</h1>
+    <p class="muted">Şarkını yükle. Yapay zeka yönetmen tempoyu, vuruşları, bölümleri ve ruh halini çözer; her karesi algoritmayla sıfırdan çizilen, stok görüntü içermeyen bir müzik videosu üretir. Her şey cihazında çalışır, dosyan hiçbir yere yüklenmez.</p>
+  </header>
+
+  <section style="display:grid;gap:18px">
+    <div class="card">
+      <h2>1 · Şarkı</h2>
+      <div id="drop" role="button" tabindex="0" aria-label="Şarkı dosyası seç">
+        <b>🎵 Şarkı seç veya buraya sürükle</b>
+        <span class="muted">MP3, WAV, M4A, OGG…</span>
+      </div>
+      <input type="file" id="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac">
+      <p id="fname" class="muted"></p>
+    </div>
+
+    <div class="card hide" id="report">
+      <h2>2 · Yapay zeka analizi</h2>
+      <div class="stats">
+        <div class="stat"><small>Tempo</small><strong id="sBpm">–</strong></div>
+        <div class="stat"><small>Ruh hali</small><strong id="sMood">–</strong></div>
+        <div class="stat"><small>Enerji</small><strong id="sEnergy">–</strong></div>
+        <div class="stat"><small>Bölüm geçişi</small><strong id="sSec">–</strong></div>
+      </div>
+      <p id="director"></p>
+    </div>
+
+    <div class="card hide" id="settings">
+      <h2>3 · Ayarlar</h2>
+      <div class="row">
+        <label>Format
+          <select id="fmt">
+            <option value="9:16">9:16 · Reels / TikTok / Shorts</option>
+            <option value="16:9">16:9 · YouTube</option>
+            <option value="1:1">1:1 · Kare</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <label>Görsel stil
+          <select id="style">
+            <option value="auto">✨ Otomatik (yapay zeka seçsin)</option>
+            <option value="particles">Partikül patlaması</option>
+            <option value="ring">Spektrum halkası</option>
+            <option value="tunnel">Neon tünel</option>
+            <option value="kaleido">Kaleydoskop</option>
+            <option value="stars">Işık hızı yıldızlar</option>
+            <option value="waves">Ses dağları</option>
+          </select>
+        </label>
+        <label>Uzunluk
+          <select id="seg">
+            <option value="full">Şarkının tamamı</option>
+            <option value="15">En iyi 15 sn</option>
+            <option value="30" selected>En iyi 30 sn (nakarat)</option>
+            <option value="60">En iyi 60 sn</option>
+          </select>
+        </label>
+      </div>
+      <label>Videodaki yazı (isteğe bağlı)
+        <input type="text" id="title" maxlength="60" placeholder="Şarkı adı · Sanatçı">
+      </label>
+      <div class="row">
+        <button id="btnVar" title="Aynı analizle farklı renk ve sahneler">🎲 Yeni varyasyon</button>
+        <button id="btnPrev">▶ Önizle</button>
+      </div>
+      <button class="pri" id="btnRec">🎬 Videoyu oluştur</button>
+      <p class="note">Görseller tamamen kodla, anlık üretilir: stok video, fotoğraf veya başkasına ait görsel yoktur; bu yüzden görüntü tarafı telifsizdir. <b>Ses tarafı</b> yüklediğin şarkıya bağlıdır: şarkı sana ait değilse veya lisanslı değilse platformlar sesi engelleyebilir.</p>
+    </div>
+  </section>
+
+  <section class="card" id="stage">
+    <canvas id="cv" width="720" height="1280" aria-label="Video önizleme"></canvas>
+    <div class="bar" aria-hidden="true"><i id="prog"></i></div>
+    <p id="status" class="muted" role="status">Başlamak için bir şarkı yükle.</p>
+    <div id="out">
+      <video id="vid" controls playsinline></video>
+      <div class="row" style="margin-top:10px">
+        <a id="dl" download><button class="pri" style="width:100%">⬇ İndir</button></a>
+        <button id="btnShare" class="hide">📤 Paylaş</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const cv = $('#cv'), g = cv.getContext('2d');
+let AC, buf, A, seed = (Math.random() * 1e9) | 0, plan, playing = null, lastBlob = null;
+
+/* ---------- yardımcılar ---------- */
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+function rng(s) { return function () { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const fmtT = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const status = t => $('#status').textContent = t;
+
+/* ---------- dosya yükleme ---------- */
+const drop = $('#drop'), fileIn = $('#file');
+drop.onclick = () => fileIn.click();
+drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileIn.click(); } };
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) load(e.dataTransfer.files[0]); };
+fileIn.onchange = () => fileIn.files[0] && load(fileIn.files[0]);
+
+async function load(file) {
+  stop();
+  AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+  $('#fname').textContent = file.name;
+  if (!$('#title').value) $('#title').value = file.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ');
+  status('Şarkı çözülüyor…'); setProg(0.05);
+  try {
+    const ab = await file.arrayBuffer();
+    buf = await new Promise((res, rej) => { const p = AC.decodeAudioData(ab, res, rej); if (p && p.catch) p.catch(rej); });
+  } catch (e) { status('Bu ses dosyası açılamadı. MP3 veya WAV dene.'); return; }
+  status('Yapay zeka şarkıyı dinliyor: tempo, vuruşlar, bölümler…'); setProg(0.2);
+  A = await analyze(buf);
+  setProg(0);
+  makePlan(); showReport();
+  $('#report').classList.remove('hide'); $('#settings').classList.remove('hide');
+  status(`Hazır · ${fmtT(buf.duration)} · Önizle veya videoyu oluştur.`);
+  drawIdle();
+}
+
+/* ---------- ses analizi ---------- */
+const SR = 22050, HOP = 512, FPS = SR / HOP;
+async function band(type, freq) {
+  const len = Math.ceil(buf.duration * SR);
+  const oc = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, len, SR);
+  const src = oc.createBufferSource(); src.buffer = buf;
+  let node = src;
+  if (type) { const f = oc.createBiquadFilter(); f.type = type; f.frequency.value = freq; src.connect(f); node = f; }
+  node.connect(oc.destination); src.start();
+  const d = (await oc.startRendering()).getChannelData(0);
+  const n = Math.floor(d.length / HOP), env = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let s = 0; for (let j = i * HOP, e = j + HOP; j < e; j++) s += d[j] * d[j]; env[i] = Math.sqrt(s / HOP); }
+  return env;
+}
+const mean = a => { let s = 0; for (const v of a) s += v; return s / (a.length || 1); };
+
+async function analyze() {
+  const full = await band(null); setProg(.4);
+  const bass = await band('lowpass', 150); setProg(.6);
+  const high = await band('highpass', 4000); setProg(.8);
+  const n = full.length;
+  // başlangıç (onset) zarfı
+  let o = new Float32Array(n);
+  for (let i = 1; i < n; i++) {
+    o[i] = Math.max(0, Math.log1p(200 * bass[i]) - Math.log1p(200 * bass[i - 1])) +
+           .6 * Math.max(0, Math.log1p(200 * full[i]) - Math.log1p(200 * full[i - 1]));
+  }
+  const W = 16, o2 = new Float32Array(n); let acc = 0;
+  for (let i = 0; i < n; i++) { acc += o[i]; if (i >= W) acc -= o[i - W]; o2[i] = Math.max(0, o[i] - acc / Math.min(i + 1, W)); }
+  o = o2;
+  const om = mean(o), osd = Math.sqrt(mean(o.map(v => (v - om) ** 2))) || 1;
+  for (let i = 0; i < n; i++) o[i] /= osd;
+
+  // tempo: ağırlıklı otokorelasyon (70–180 BPM)
+  let best = 0, bestL = FPS * 60 / 120; const ac = {};
+  const lo = Math.floor(FPS * 60 / 180), hi = Math.ceil(FPS * 60 / 70);
+  for (let L = lo - 1; L <= hi + 1; L++) {
+    let s = 0; for (let i = 0; i + L < n; i++) s += o[i] * o[i + L];
+    ac[L] = s / (n - L);
+  }
+  for (let L = lo; L <= hi; L++) {
+    const bpm = 60 * FPS / L, w = Math.exp(-.5 * (Math.log2(bpm / 120) / .9) ** 2), s = ac[L] * w;
+    if (s > best) { best = s; bestL = L; }
+  }
+  const y0 = ac[bestL - 1], y1 = ac[bestL], y2 = ac[bestL + 1], den = y0 - 2 * y1 + y2;
+  const P = bestL + (den ? clamp(.5 * (y0 - y2) / den, -.5, .5) : 0);
+  const bpm = 60 * FPS / P;
+
+  // vuruş takibi: dinamik programlama
+  const score = new Float32Array(n), back = new Int32Array(n).fill(-1), alpha = 120;
+  for (let i = 0; i < n; i++) {
+    let bs = 0, bj = -1;
+    for (let j = Math.max(0, Math.round(i - 2 * P)); j <= i - Math.round(P / 2); j++) {
+      const sc = score[j] - alpha * Math.log((i - j) / P) ** 2;
+      if (bj < 0 || sc > bs) { bs = sc; bj = j; }
+    }
+    score[i] = o[i] + (bj >= 0 ? Math.max(0, bs) : 0); back[i] = bs > 0 ? bj : -1;
+  }
+  let k = n - 1, top = -Infinity;
+  for (let i = Math.max(0, n - Math.round(P)); i < n; i++) if (score[i] > top) { top = score[i]; k = i; }
+  const beats = []; while (k >= 0) { beats.push(k / FPS); k = back[k]; }
+  beats.reverse();
+
+  // ölçü bazında enerji ve bölüm geçişleri
+  const fe = t => full[clamp(Math.round(t * FPS), 0, n - 1)];
+  const bars = []; for (let b = 0; b + 4 <= beats.length; b += 4) bars.push(beats[b]);
+  const barE = bars.map((t, i) => { const e = bars[i + 1] || buf.duration; let s = 0, c = 0; for (let x = t; x < e; x += 1 / FPS) { s += fe(x); c++; } return s / (c || 1); });
+  const em = mean(barE) || 1e-6, sections = [0]; let lastB = 0;
+  for (let i = 1; i < bars.length; i++) {
+    const nov = Math.abs(barE[i] - barE[i - 1]) / em;
+    if ((nov > .28 && i - lastB >= 4) || i - lastB >= 8) { sections.push(bars[i]); lastB = i; }
+  }
+
+  const fm = mean(full), energy = clamp(fm / .2, 0, 1);
+  const bright = mean(high) / (fm || 1), bassy = mean(bass) / (fm || 1);
+  const dyn = Math.sqrt(mean(barE.map(v => (v - em) ** 2))) / em;
+  return { full, bass, high, beats, bars, barE, sections, bpm, energy, bright, bassy, dyn, n };
+}
+
+/* ---------- "yönetmen": analizden stil kararı ---------- */
+function mood() {
+  const { bpm, energy, bright } = A, fast = bpm >= 118, loud = energy > .45;
+  if (fast && loud) return { name: 'Enerjik', emoji: '⚡', scenes: ['particles', 'tunnel', 'stars', 'ring'], hues: [300, 190, 20], sat: 95, flash: .35 };
+  if (fast) return { name: 'Neşeli', emoji: '☀️', scenes: ['kaleido', 'ring', 'particles', 'stars'], hues: [40, 330, 170], sat: 90, flash: .2 };
+  if (loud || bright > .22) return { name: 'Gizemli', emoji: '🌌', scenes: ['tunnel', 'waves', 'kaleido', 'ring'], hues: [270, 220, 320], sat: 80, flash: .15 };
+  return { name: 'Sakin / Duygusal', emoji: '🌙', scenes: ['waves', 'stars', 'ring', 'kaleido'], hues: [215, 250, 190], sat: 65, flash: .06 };
+}
+function makePlan() {
+  const r = rng(seed), m = mood(), st = $('#style').value;
+  let scenes = st === 'auto' ? m.scenes.slice() : [st];
+  for (let i = scenes.length - 1; i > 0; i--) { const j = (r() * (i + 1)) | 0; [scenes[i], scenes[j]] = [scenes[j], scenes[i]]; }
+  const hue = m.hues[(r() * m.hues.length) | 0] + (r() * 40 - 20);
+  const scheme = [[0, 30, 60], [0, 180, 30], [0, 120, 240], [0, 150, 210]][(r() * 4) | 0];
+  plan = { m, scenes, hue, scheme, sides: 3 + ((r() * 5) | 0), segs: [6, 8, 10, 12][(r() * 4) | 0], seed };
+}
+function showReport() {
+  const m = mood();
+  $('#sBpm').textContent = Math.round(A.bpm) + ' BPM';
+  $('#sMood').textContent = m.emoji + ' ' + m.name;
+  $('#sEnergy').textContent = Math.round(A.energy * 100) + '%';
+  $('#sSec').textContent = A.sections.length + ' sahne';
+  const names = { particles: 'partikül patlamaları', ring: 'spektrum halkası', tunnel: 'neon tünel', kaleido: 'kaleydoskop', stars: 'ışık hızı yıldızlar', waves: 'ses dağları' };
+  const bs = bestSeg(30);
+  $('#director').innerHTML = `🎬 <b>Yönetmen notu:</b> ${Math.round(A.bpm)} BPM, ${A.energy > .45 ? 'yüksek' : 'orta-düşük'} enerjili, ` +
+    `${A.bright > .2 ? 'parlak tınılı' : 'sıcak/koyu tınılı'} bir parça. ${A.beats.length} vuruş ve ${A.sections.length} bölüm buldum. ` +
+    `Görsel dil: <b>${m.scenes.map(s => names[s]).join(', ')}</b>; sahneler bölüm geçişlerinde, efektler her vuruşta değişecek. ` +
+    `En güçlü 30 sn: <b>${fmtT(bs[0])}–${fmtT(bs[0] + bs[1])}</b>.`;
+}
+function bestSeg(len) {
+  const D = buf.duration; if (len === 'full' || len >= D - 1) return [0, D];
+  len = +len; const f = A.full, w = Math.round(len * FPS); let s = 0, best = -1, bi = 0;
+  for (let i = 0; i < f.length; i++) { s += f[i]; if (i >= w) s -= f[i - w]; if (i >= w - 1 && s > best) { best = s; bi = i - w + 1; } }
+  let t = bi / FPS; const b = A.bars.reduce((p, x) => Math.abs(x - t) < Math.abs(p - t) ? x : p, 0);
+  t = clamp(b, 0, D - len); return [t, len];
+}
+
+/* ---------- çizim ---------- */
+const FMT = { '9:16': [720, 1280], '16:9': [1280, 720], '1:1': [1080, 1080] };
+function sizeCanvas() { const [w, h] = FMT[$('#fmt').value]; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } }
+const col = (i, l = 60, a = 1) => `hsla(${(plan.hue + plan.scheme[((i % 3) + 3) % 3]) % 360},${plan.m.sat}%,${l}%,${a})`;
+function fade(a) { g.globalCompositeOperation = 'source-over'; g.fillStyle = `rgba(4,3,10,${a})`; g.fillRect(0, 0, cv.width, cv.height); }
+
+let S = {}; // sahne durumları
+const SCENES = {
+  particles(f) {
+    fade(.2); const W = cv.width, H = cv.height, R = Math.min(W, H);
+    S.p = S.p || [];
+    if (f.onBeat) { const r = rng(f.beatN * 7919 + seed), n = 30 + f.bass * 90; for (let i = 0; i < n; i++) { const a = r() * 6.283, v = (2 + r() * 9) * (.6 + f.bass); S.p.push({ x: W / 2, y: H / 2, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 1, c: (r() * 3) | 0, s: 2 + r() * 6 }); } }
+    g.globalCompositeOperation = 'lighter';
+    S.p = S.p.filter(p => p.l > 0);
+    for (const p of S.p) { p.x += p.vx * f.k; p.y += p.vy * f.k; p.vx *= .985; p.vy *= .985; p.l -= .012 * f.k; g.fillStyle = col(p.c, 60, p.l); g.beginPath(); g.arc(p.x, p.y, p.s * (1 + f.high), 0, 6.283); g.fill(); }
+    const r = R * (.08 + .1 * f.bass + .05 * f.beat), gr = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, r * 2.5);
+    gr.addColorStop(0, col(0, 80, .9)); gr.addColorStop(1, col(1, 40, 0)); g.fillStyle = gr; g.beginPath(); g.arc(W / 2, H / 2, r * 2.5, 0, 6.283); g.fill();
+  },
+  ring(f) {
+    fade(.28); const W = cv.width, H = cv.height, R = Math.min(W, H), N = 120, r0 = R * (.2 + .04 * f.beat + .05 * f.bass);
+    g.save(); g.translate(W / 2, H / 2); g.rotate(f.t * .15); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
+    for (let i = 0; i < N; i++) {
+      const c = Math.abs((i / N * 4) % 2 - 1), bin = Math.floor(4 + Math.pow(c, 1.6) * 180), v = Math.pow(f.spec[bin] / 255, 1.6 - c * .8), len = R * .03 + v * R * .22;
+      const a = i / N * 6.283; g.strokeStyle = col(i % 3, 45 + v * 30, .9); g.lineWidth = R * .008;
+      g.beginPath(); g.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); g.lineTo(Math.cos(a) * (r0 + len), Math.sin(a) * (r0 + len)); g.stroke();
+    }
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, r0 * .9); gr.addColorStop(0, col(2, 70, .5 + .4 * f.beat)); gr.addColorStop(1, col(0, 20, .05));
+    g.fillStyle = gr; g.beginPath(); g.arc(0, 0, r0 * .9, 0, 6.283); g.fill(); g.restore();
+  },
+  tunnel(f) {
+    fade(.22); const W = cv.width, H = cv.height, R = Math.max(W, H), M = 18, sd = plan.sides;
+    S.z = (S.z || 0) + f.dt * (.12 + .5 * f.bass + .3 * f.beat);
+    g.save(); g.translate(W / 2, H / 2); g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < M; i++) {
+      const z = ((i / M) + S.z) % 1, s = R * .02 / Math.max(.02, 1 - z) * .9, rot = f.t * .4 + i * .18;
+      g.strokeStyle = col(i, 55 + 20 * f.high, z * .9); g.lineWidth = 1 + z * (4 + 10 * f.bass); g.beginPath();
+      for (let k = 0; k <= sd; k++) { const a = rot + k / sd * 6.283; k ? g.lineTo(Math.cos(a) * s, Math.sin(a) * s) : g.moveTo(Math.cos(a) * s, Math.sin(a) * s); }
+      g.stroke();
+    }
+    g.restore();
+  },
+  kaleido(f) {
+    fade(.16); const W = cv.width, H = cv.height, R = Math.min(W, H) * .55, n = plan.segs;
+    g.save(); g.translate(W / 2, H / 2); g.globalCompositeOperation = 'lighter';
+    for (let s = 0; s < n; s++) {
+      g.save(); g.rotate(s / n * 6.283 + f.t * .1); if (s % 2) g.scale(1, -1);
+      for (let j = 0; j < 5; j++) {
+        const v = f.spec[4 + j * 25] / 255, d = R * (.15 + .17 * j + .1 * Math.sin(f.t * .7 + j)), sz = R * (.02 + .07 * v + .04 * f.beat);
+        g.fillStyle = col(j, 50 + 25 * v, .55); g.beginPath();
+        if (j % 2) g.arc(d, d * .3 * Math.sin(f.t + j), sz, 0, 6.283);
+        else { g.moveTo(d, -sz); g.lineTo(d + sz, sz); g.lineTo(d - sz, sz); g.closePath(); }
+        g.fill();
+      }
+      g.restore();
+    }
+    g.restore();
+  },
+  stars(f) {
+    fade(.35); const W = cv.width, H = cv.height;
+    if (!S.st) { const r = rng(seed + 3); S.st = Array.from({ length: 420 }, () => ({ x: r() * 2 - 1, y: r() * 2 - 1, z: r(), c: (r() * 3) | 0 })); }
+    const sp = f.dt * (.08 + .9 * f.bass * f.bass + .4 * f.beat), F = Math.min(W, H) * .5;
+    g.save(); g.translate(W / 2, H / 2); g.rotate(f.t * .03); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
+    for (const s of S.st) {
+      const z0 = s.z; s.z -= sp; if (s.z <= .01) { s.z += 1; continue; }
+      const x0 = s.x / z0 * F, y0 = s.y / z0 * F, x1 = s.x / s.z * F, y1 = s.y / s.z * F;
+      g.strokeStyle = col(s.c, 70, clamp(1.2 - s.z, 0, 1)); g.lineWidth = (1 - s.z) * 4;
+      g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+    }
+    g.restore();
+  },
+  waves(f) {
+    fade(1); const W = cv.width, H = cv.height, L = 26, top = H * .2, gap = (H * .7) / L, P = 80;
+    S.h = S.h || []; S.acc = (S.acc || 0) + f.dt; if (S.acc < 1 / 24 && S.h.length) { S.acc += 0; } else { S.acc = 0; S.h.unshift(Array.from({ length: P }, (_, i) => { const c = Math.abs(i - P / 2) / (P / 2); return f.spec[Math.floor(3 + c * 120)] / 255 * Math.pow(1 - c, 1.2) * (.6 + .4 * Math.sin(i * .7 + f.t)); })); }
+    if (S.h.length > L) S.h.length = L;
+    g.lineWidth = 2;
+    for (let l = S.h.length - 1; l >= 0; l--) {
+      const y = top + (L - 1 - l) * gap, row = S.h[l]; g.beginPath(); g.moveTo(0, y);
+      for (let i = 0; i < P; i++) g.lineTo(i / (P - 1) * W, y - row[i] * gap * 6);
+      g.lineTo(W, y); g.lineTo(W, H); g.lineTo(0, H); g.closePath();
+      g.fillStyle = '#05040b'; g.fill(); g.strokeStyle = col(l, 55 + 15 * f.beat, 1 - l / L * .75); g.lineWidth = 1 + 2 * (1 - l / L); g.stroke();
+    }
+  }
+};
+
+function overlay(f) {
+  const W = cv.width, H = cv.height;
+  g.globalCompositeOperation = 'source-over';
+  if (f.beat > 0 && plan.m.flash) { g.fillStyle = `rgba(255,255,255,${f.beat * f.beat * plan.m.flash * .4})`; g.fillRect(0, 0, W, H); }
+  if (f.cut > 0) { g.fillStyle = `rgba(255,255,255,${f.cut * .5})`; g.fillRect(0, 0, W, H); }
+  const vg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .3, W / 2, H / 2, Math.max(W, H) * .75);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.55)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  const txt = $('#title').value.trim();
+  if (txt) {
+    const fs = Math.round(Math.min(W, H) * .055); g.font = `800 ${fs}px system-ui,-apple-system,sans-serif`; g.textAlign = 'center';
+    g.shadowColor = col(0, 60, 1); g.shadowBlur = 20 + 30 * f.beat; g.fillStyle = `rgba(255,255,255,${clamp(f.el / 1.5, 0, 1) * .95})`;
+    g.fillText(txt, W / 2, H - fs * 2.2, W * .9); g.shadowBlur = 0;
+  }
+}
+
+function drawIdle() {
+  sizeCanvas(); g.fillStyle = '#05040b'; g.fillRect(0, 0, cv.width, cv.height);
+  if (!plan) return; const spec = new Uint8Array(512).map((_, i) => 140 * Math.exp(-i / 60));
+  S = {}; for (let i = 0; i < 25; i++) SCENES[plan.scenes[0]]({ t: i / 30, dt: 1 / 30, k: 1, bass: .4, mid: .3, high: .2, beat: 0, spec, onBeat: i === 0, beatN: 0 });
+  overlay({ beat: 0, cut: 0, el: 1.5 });
+}
+
+/* ---------- oynatma & kayıt ---------- */
+function play(record) {
+  stop(); sizeCanvas(); makePlan(); S = {};
+  const [st, dur] = bestSeg($('#seg').value), end = st + dur;
+  const src = AC.createBufferSource(); src.buffer = buf;
+  const gain = AC.createGain(), an = AC.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = .7;
+  src.connect(gain); gain.connect(an); an.connect(AC.destination);
+  const t0 = AC.currentTime + .15, fadeT = dur < buf.duration - 1 ? .6 : .05;
+  gain.gain.setValueAtTime(0, t0); gain.gain.linearRampToValueAtTime(1, t0 + fadeT);
+  gain.gain.setValueAtTime(1, t0 + dur - fadeT); gain.gain.linearRampToValueAtTime(0, t0 + dur);
+  let rec = null, chunks = [], mime = '';
+  if (record) {
+    if (!window.MediaRecorder || !cv.captureStream) { status('Bu tarayıcı video kaydını desteklemiyor. Chrome, Edge veya güncel Safari dene.'); return; }
+    const dest = AC.createMediaStreamDestination(); an.connect(dest);
+    const stream = cv.captureStream(30); stream.addTrack(dest.stream.getAudioTracks()[0]);
+    mime = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m)) || '';
+    rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 8e6 } : undefined);
+    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+    rec.onstop = () => finish(new Blob(chunks, { type: rec.mimeType || mime || 'video/webm' }));
+    rec.start(500); $('#out').style.display = 'none';
+  }
+  AC.resume(); src.start(t0, st, dur);
+  const spec = new Uint8Array(an.frequencyBinCount);
+  let bi = A.beats.findIndex(b => b >= st); if (bi < 0) bi = A.beats.length;
+  let si = 0, beat = 0, cut = 0, sb = 0, lt = 0, lastScene = -1;
+  const sec = A.sections;
+  const p = { src, rec, raf: 0 };
+  playing = p;
+  function frame() {
+    if (playing !== p) return;
+    const now = AC.currentTime, el = now - t0, t = st + el, dt = clamp(el - lt, 0, .1) || 1 / 60; lt = el;
+    an.getByteFrequencyData(spec);
+    const avg = (a, b) => { let s = 0; for (let i = a; i < b; i++) s += spec[i]; return s / (b - a) / 255; };
+    const bass = avg(1, 7), mid = avg(7, 60), high = avg(60, 250);
+    sb = Math.max(bass, sb * .9);
+    let onBeat = false; while (bi < A.beats.length && A.beats[bi] <= t) { bi++; onBeat = el > 0; }
+    if (onBeat) beat = 1; else beat = Math.max(0, beat - dt * 3.5);
+    while (si + 1 < sec.length && sec[si + 1] <= t) si++;
+    const scIdx = (si + (st > 0 ? 0 : 0)) % plan.scenes.length;
+    if (scIdx !== lastScene) { if (lastScene >= 0) { cut = 1; } lastScene = scIdx; }
+    cut = Math.max(0, cut - dt * 3);
+    const f = { t: el, dt, k: dt * 60, bass: Math.pow(sb, 1.4), mid, high, beat, onBeat, beatN: bi, spec, cut, el };
+    if (el >= 0) { SCENES[plan.scenes[scIdx]](f); overlay(f); }
+    setProg(clamp(el / dur, 0, 1));
+    status(`${record ? '🔴 Kaydediliyor' : '▶ Önizleme'} · ${fmtT(Math.max(0, el))} / ${fmtT(dur)}${record ? ' · Sekmeyi açık tut' : ''}`);
+    if (el >= dur + .1) { stop(); return; }
+    p.raf = requestAnimationFrame(frame);
+  }
+  p.raf = requestAnimationFrame(frame);
+  setBusy(true, record);
+}
+function stop() {
+  if (!playing) return; const p = playing; playing = null;
+  cancelAnimationFrame(p.raf); try { p.src.stop(); } catch (e) { }
+  if (p.rec && p.rec.state !== 'inactive') p.rec.stop();
+  setBusy(false); if (!p.rec) status('Durduruldu.');
+}
+function finish(blob) {
+  lastBlob = blob; const url = URL.createObjectURL(blob), ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
+  $('#vid').src = url; const name = ($('#title').value.trim() || 'muzik-video').replace(/[^\wçğıöşüÇĞİÖŞÜ -]+/g, '').trim().replace(/\s+/g, '-') + '.' + ext;
+  $('#dl').href = url; $('#dl').download = name; $('#out').style.display = 'block';
+  const file = new File([blob], name, { type: blob.type });
+  $('#btnShare').classList.toggle('hide', !(navigator.canShare && navigator.canShare({ files: [file] })));
+  $('#btnShare').onclick = () => navigator.share({ files: [file], title: $('#title').value }).catch(() => { });
+  status(`✅ Video hazır (${(blob.size / 1048576).toFixed(1)} MB, ${ext.toUpperCase()}). İndir veya paylaş.` + (ext === 'webm' ? ' Not: Instagram için MP4 gerekirse Safari\'de üret ya da dönüştür.' : ''));
+  setProg(1);
+}
+function setBusy(on, record) {
+  $('#btnRec').textContent = on && record ? '⏹ Kaydı bitir' : '🎬 Videoyu oluştur';
+  $('#btnPrev').textContent = on && !record ? '⏹ Durdur' : '▶ Önizle';
+  $('#btnRec').disabled = on && !record; $('#btnPrev').disabled = on && record; $('#btnVar').disabled = on;
+}
+const setProg = v => $('#prog').style.width = (v * 100) + '%';
+
+$('#btnPrev').onclick = () => playing ? stop() : play(false);
+$('#btnRec').onclick = () => playing ? stop() : play(true);
+$('#btnVar').onclick = () => { seed = (Math.random() * 1e9) | 0; makePlan(); drawIdle(); status('Yeni varyasyon: farklı renkler ve sahne sırası.'); };
+$('#style').onchange = () => { makePlan(); drawIdle(); };
+$('#fmt').onchange = drawIdle; $('#title').oninput = () => !playing && plan && drawIdle();
+drawIdle();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+</script>
+</body>
+</html>

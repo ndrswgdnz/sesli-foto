@@ -112,6 +112,14 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
           </select>
         </label>
       </div>
+      <label>Kendi fotoğrafların (isteğe bağlı)
+        <input type="file" id="photos" accept="image/*" multiple style="display:none">
+      </label>
+      <div class="row">
+        <button id="btnPh" style="flex:2">🖼 Fotoğraf ekle</button>
+        <button id="btnPhX" class="hide">Temizle</button>
+      </div>
+      <p id="phInfo" class="muted" style="margin-top:-6px">Eklersen vuruşlara göre değişen arka plan olur; efektler üstünde parlar.</p>
       <label>Videodaki yazı (isteğe bağlı)
         <input type="text" id="title" maxlength="60" placeholder="Şarkı adı · Sanatçı">
       </label>
@@ -120,7 +128,7 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
         <button id="btnPrev">▶ Önizle</button>
       </div>
       <button class="pri" id="btnRec">🎬 Videoyu oluştur</button>
-      <p class="note">Görseller tamamen kodla, anlık üretilir: stok video, fotoğraf veya başkasına ait görsel yoktur; bu yüzden görüntü tarafı telifsizdir. <b>Ses tarafı</b> yüklediğin şarkıya bağlıdır: şarkı sana ait değilse veya lisanslı değilse platformlar sesi engelleyebilir.</p>
+      <p class="note">Efektler tamamen kodla, anlık üretilir: stok video, fotoğraf veya başkasına ait görsel yoktur; bu yüzden görüntü tarafı telifsizdir (eklediğin fotoğraflar senin olduğu sürece). <b>Ses tarafı</b> yüklediğin şarkıya bağlıdır: şarkı sana ait değilse veya lisanslı değilse platformlar sesi engelleyebilir.</p>
     </div>
   </section>
 
@@ -141,7 +149,8 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
-const cv = $('#cv'), g = cv.getContext('2d');
+const cv = $('#cv'), mg = cv.getContext('2d'), fxc = document.createElement('canvas'), g = fxc.getContext('2d');
+let photos = [], lastPh = -1, phFlash = 0;
 let AC, buf, A, seed = (Math.random() * 1e9) | 0, plan, playing = null, lastBlob = null;
 
 /* ---------- yardımcılar ---------- */
@@ -296,7 +305,7 @@ function bestSeg(len) {
 
 /* ---------- çizim ---------- */
 const FMT = { '9:16': [720, 1280], '16:9': [1280, 720], '1:1': [1080, 1080] };
-function sizeCanvas() { const [w, h] = FMT[$('#fmt').value]; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } }
+function sizeCanvas() { const [w, h] = FMT[$('#fmt').value]; if (cv.width !== w || cv.height !== h || fxc.width !== w || fxc.height !== h) { cv.width = fxc.width = w; cv.height = fxc.height = h; } }
 const col = (i, l = 60, a = 1) => `hsla(${(plan.hue + plan.scheme[((i % 3) + 3) % 3]) % 360},${plan.m.sat}%,${l}%,${a})`;
 function fade(a) { g.globalCompositeOperation = 'source-over'; g.fillStyle = `rgba(4,3,10,${a})`; g.fillRect(0, 0, cv.width, cv.height); }
 
@@ -378,18 +387,37 @@ const SCENES = {
   }
 };
 
+/* kendi fotoğrafların: vuruşa göre değişen, yavaşça yakınlaşan arka plan */
+function drawPhoto(f) {
+  const W = cv.width, H = cv.height, t = f.songT || 0, bars = (A && A.bars.length) ? A.bars : [0];
+  let lo = 0, hi = bars.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (bars[m] <= t) lo = m; else hi = m - 1; }
+  const per = A && A.bpm < 100 ? 1 : 2, grp = Math.floor(lo / per), idx = grp % photos.length;
+  const a = bars[grp * per] ?? 0, b = bars[grp * per + per] ?? (a + per * 240 / ((A && A.bpm) || 120)), p = clamp((t - a) / Math.max(.1, b - a), 0, 1);
+  if (idx !== lastPh) { if (lastPh >= 0) phFlash = 1; lastPh = idx; }
+  phFlash = Math.max(0, phFlash - (f.dt || .03) * 4);
+  const r = rng(seed + grp * 131), img = photos[idx], cover = Math.max(W / img.width, H / img.height);
+  const zin = r() < .5, z = (zin ? 1.06 + .14 * p : 1.2 - .14 * p) * (1 + .035 * (f.beat || 0) * (f.beat || 0));
+  const dw = img.width * cover * z, dh = img.height * cover * z, ang = r() * 6.283, pan = (p - .5) * .5;
+  const ox = Math.cos(ang) * (dw - W) * pan, oy = Math.sin(ang) * (dh - H) * pan;
+  mg.drawImage(img, (W - dw) / 2 + ox, (H - dh) / 2 + oy, dw, dh);
+  mg.fillStyle = `rgba(4,3,10,${.38 - .12 * (f.beat || 0)})`; mg.fillRect(0, 0, W, H);
+  if (phFlash > 0) { mg.fillStyle = `rgba(255,255,255,${phFlash * .35})`; mg.fillRect(0, 0, W, H); }
+}
+
 function overlay(f) {
   const W = cv.width, H = cv.height;
-  g.globalCompositeOperation = 'source-over';
-  if (f.beat > 0 && plan.m.flash) { g.fillStyle = `rgba(255,255,255,${f.beat * f.beat * plan.m.flash * .4})`; g.fillRect(0, 0, W, H); }
-  if (f.cut > 0) { g.fillStyle = `rgba(255,255,255,${f.cut * .5})`; g.fillRect(0, 0, W, H); }
-  const vg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .3, W / 2, H / 2, Math.max(W, H) * .75);
-  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.55)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  mg.globalCompositeOperation = 'source-over';
+  if (photos.length) { drawPhoto(f); mg.globalCompositeOperation = 'screen'; mg.drawImage(fxc, 0, 0); mg.globalCompositeOperation = 'source-over'; }
+  else mg.drawImage(fxc, 0, 0);
+  if (f.beat > 0 && plan.m.flash) { mg.fillStyle = `rgba(255,255,255,${f.beat * f.beat * plan.m.flash * .4})`; mg.fillRect(0, 0, W, H); }
+  if (f.cut > 0) { mg.fillStyle = `rgba(255,255,255,${f.cut * .5})`; mg.fillRect(0, 0, W, H); }
+  const vg = mg.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .3, W / 2, H / 2, Math.max(W, H) * .75);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.55)'); mg.fillStyle = vg; mg.fillRect(0, 0, W, H);
   const txt = $('#title').value.trim();
   if (txt) {
-    const fs = Math.round(Math.min(W, H) * .055); g.font = `800 ${fs}px system-ui,-apple-system,sans-serif`; g.textAlign = 'center';
-    g.shadowColor = col(0, 60, 1); g.shadowBlur = 20 + 30 * f.beat; g.fillStyle = `rgba(255,255,255,${clamp(f.el / 1.5, 0, 1) * .95})`;
-    g.fillText(txt, W / 2, H - fs * 2.2, W * .9); g.shadowBlur = 0;
+    const fs = Math.round(Math.min(W, H) * .055); mg.font = `800 ${fs}px system-ui,-apple-system,sans-serif`; mg.textAlign = 'center';
+    mg.shadowColor = col(0, 60, 1); mg.shadowBlur = 20 + 30 * f.beat; mg.fillStyle = `rgba(255,255,255,${clamp(f.el / 1.5, 0, 1) * .95})`;
+    mg.fillText(txt, W / 2, H - fs * 2.2, W * .9); mg.shadowBlur = 0;
   }
 }
 
@@ -397,12 +425,12 @@ function drawIdle() {
   sizeCanvas(); g.fillStyle = '#05040b'; g.fillRect(0, 0, cv.width, cv.height);
   if (!plan) return; const spec = new Uint8Array(512).map((_, i) => 140 * Math.exp(-i / 60));
   S = {}; for (let i = 0; i < 25; i++) SCENES[plan.scenes[0]]({ t: i / 30, dt: 1 / 30, k: 1, bass: .4, mid: .3, high: .2, beat: 0, spec, onBeat: i === 0, beatN: 0 });
-  overlay({ beat: 0, cut: 0, el: 1.5 });
+  overlay({ beat: 0, cut: 0, el: 1.5, songT: 0, dt: 0 });
 }
 
 /* ---------- oynatma & kayıt ---------- */
 function play(record) {
-  stop(); sizeCanvas(); makePlan(); S = {};
+  stop(); sizeCanvas(); makePlan(); S = {}; lastPh = -1;
   const [st, dur] = bestSeg($('#seg').value), end = st + dur;
   const src = AC.createBufferSource(); src.buffer = buf;
   const gain = AC.createGain(), an = AC.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = .7;
@@ -441,7 +469,7 @@ function play(record) {
     const scIdx = (si + (st > 0 ? 0 : 0)) % plan.scenes.length;
     if (scIdx !== lastScene) { if (lastScene >= 0) { cut = 1; } lastScene = scIdx; }
     cut = Math.max(0, cut - dt * 3);
-    const f = { t: el, dt, k: dt * 60, bass: Math.pow(sb, 1.4), mid, high, beat, onBeat, beatN: bi, spec, cut, el };
+    const f = { songT: t, t: el, dt, k: dt * 60, bass: Math.pow(sb, 1.4), mid, high, beat, onBeat, beatN: bi, spec, cut, el };
     if (el >= 0) { SCENES[plan.scenes[scIdx]](f); overlay(f); }
     setProg(clamp(el / dur, 0, 1));
     status(`${record ? '🔴 Kaydediliyor' : '▶ Önizleme'} · ${fmtT(Math.max(0, el))} / ${fmtT(dur)}${record ? ' · Sekmeyi açık tut' : ''}`);
@@ -474,6 +502,25 @@ function setBusy(on, record) {
 }
 const setProg = v => $('#prog').style.width = (v * 100) + '%';
 
+$('#btnPh').onclick = () => $('#photos').click();
+$('#photos').onchange = async () => {
+  const fs = [...$('#photos').files]; if (!fs.length) return; status('Fotoğraflar hazırlanıyor…');
+  for (const file of fs) {
+    try {
+      const url = URL.createObjectURL(file), im = new Image(); im.src = url; await im.decode();
+      const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      photos.push(c); URL.revokeObjectURL(url);
+    } catch (e) { }
+  }
+  $('#photos').value = ''; phUI(); drawIdle(); status(`${photos.length} fotoğraf hazır.`);
+};
+$('#btnPhX').onclick = () => { photos = []; phUI(); drawIdle(); };
+function phUI() {
+  $('#btnPhX').classList.toggle('hide', !photos.length);
+  $('#btnPh').textContent = photos.length ? `🖼 Fotoğraf ekle (${photos.length} seçili)` : '🖼 Fotoğraf ekle';
+  $('#phInfo').textContent = photos.length ? `${photos.length} fotoğraf · ${A && A.bpm < 100 ? 'her ölçüde' : 'her 2 ölçüde'} bir değişecek. Sıra eklediğin sıra.` : 'Eklersen vuruşlara göre değişen arka plan olur; efektler üstünde parlar.';
+}
 $('#btnPrev').onclick = () => playing ? stop() : play(false);
 $('#btnRec').onclick = () => playing ? stop() : play(true);
 $('#btnVar').onclick = () => { seed = (Math.random() * 1e9) | 0; makePlan(); drawIdle(); status('Yeni varyasyon: farklı renkler ve sahne sırası.'); };

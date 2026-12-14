@@ -2,12 +2,13 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b0b10">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Müzik Video">
 <title>Müzik Video — Şarkından telifsiz video</title>
+<meta name="claude:search" content="Yüklenen şarkıyı analiz edip tempo, vuruş ve ruh haline göre telifsiz müzik videosu üreten uygulama. Partikül, spektrum halkası, neon tünel, kaleydoskop, yıldızlar ve ses dağları sahneleri vuruşlarla senkron çizilir; isteğe bağlı kendi fotoğrafların arka plan olur. Reels, TikTok, YouTube formatlarında MP4 veya WebM indirilir. Müzik görselleştirici, lyric video, visualizer.">
 <meta name="description" content="Şarkını yükle; yapay zeka yönetmen tempoyu, vuruşları ve ruh halini analiz edip tamamen özgün, telifsiz görsellerle müzik videosu üretsin.">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
@@ -139,7 +140,7 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
     <div id="out">
       <video id="vid" controls playsinline></video>
       <div class="row" style="margin-top:10px">
-        <a id="dl" download><button class="pri" style="width:100%">⬇ İndir</button></a>
+        <button class="pri" id="dl">⬇ İndir</button>
         <button id="btnShare" class="hide">📤 Paylaş</button>
       </div>
     </div>
@@ -488,12 +489,21 @@ function stop() {
 function finish(blob) {
   lastBlob = blob; const url = URL.createObjectURL(blob), ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
   $('#vid').src = url; const name = ($('#title').value.trim() || 'muzik-video').replace(/[^\wçğıöşüÇĞİÖŞÜ -]+/g, '').trim().replace(/\s+/g, '-') + '.' + ext;
-  $('#dl').href = url; $('#dl').download = name; $('#out').style.display = 'block';
+  $('#dl').onclick = () => saveVideo(blob, name, url); $('#out').style.display = 'block';
   const file = new File([blob], name, { type: blob.type });
   $('#btnShare').classList.toggle('hide', !(navigator.canShare && navigator.canShare({ files: [file] })));
   $('#btnShare').onclick = () => navigator.share({ files: [file], title: $('#title').value }).catch(() => { });
   status(`✅ Video hazır (${(blob.size / 1048576).toFixed(1)} MB, ${ext.toUpperCase()}). İndir veya paylaş.` + (ext === 'webm' ? ' Not: Instagram için MP4 gerekirse Safari\'de üret ya da dönüştür.' : ''));
   setProg(1);
+}
+async function saveVideo(blob, name, url) {
+  const dlApi = window.claude && window.claude.use ? await window.claude.use('downloads').catch(() => null) : null;
+  if (dlApi) {
+    try { await dlApi.save({ filename: name, data: blob }); status('✅ Video kaydedildi.'); }
+    catch (e) { status(e && e.code === 'declined' ? 'İndirme iptal edildi.' : 'Bu görünümde indirme yapılamıyor; videonun üstüne sağ tıklayıp (telefonda basılı tutup) kaydedebilirsin.'); }
+    return;
+  }
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
 }
 function setBusy(on, record) {
   $('#btnRec').textContent = on && record ? '⏹ Kaydı bitir' : '🎬 Videoyu oluştur';

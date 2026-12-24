@@ -316,7 +316,7 @@ async function openView(s){
   const pu=URL.createObjectURL(s.photo);urls=[pu];
   $('pimg').src=pu;$('vtitle').textContent=fmt(s.id);
   $('cap').textContent=s.caption||'';
-  show('view');
+  show('view');paintShare();
   $('when').textContent='Ses hazırlanıyor…';
   let m;try{m=await audioOf(s)}catch(e){m={blob:s.audio,peaks:s.peaks,dur:s.dur};toast('Efekt uygulanamadı')}
   if(cur!==s)return;
@@ -418,7 +418,7 @@ $('recV').onclick=async()=>{
 $('sNo').onclick=()=>{stopVoice();$('sheet').style.display='none'};
 $('sOk').onclick=async()=>{
   stopVoice();$('sheet').style.display='none';
-  Object.assign(cur,{caption:$('capIn').value.trim(),src:draft.src,fx:draft.fx,sfx:draft.sfx,voice:draft.voice});delete cur._mix;
+  Object.assign(cur,{caption:$('capIn').value.trim(),src:draft.src,fx:draft.fx,sfx:draft.sfx,voice:draft.voice});delete cur._mix;rev++;
   try{const {_mix,...rec}=cur;await tx('readwrite',s=>s.put(rec))}catch(e){toast('Kaydedilemedi')}
   openView(cur);
 };
@@ -467,18 +467,33 @@ async function makeVideo(s){
   return new File([new Blob(parts,{type:type.split(';')[0]})],'sesli-foto-'+s.id+(type.includes('mp4')?'.mp4':'.webm'),{type:type.split(';')[0]});
 }
 function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
+/* Video, sesin süresi kadar sürede hazırlanır. Telefon paylaşım penceresini ancak yeni bir dokunuşta açar;
+   süre aşıldıysa video saklanır ve düğme "Hazır, gönder" olur. */
+let vready=null,vbusy=false,rev=0;
+const isReady=()=>!!vready&&vready.s===cur&&vready.rev===rev;
+function paintShare(){const b=$('share');b.disabled=vbusy;b.textContent=vbusy?'Video hazırlanıyor…':isReady()?'Hazır, gönder':'Video olarak paylaş'}
+async function sendVideo(f){
+  if(!(navigator.canShare&&navigator.canShare({files:[f]}))){dl(f,f.name);toast('Video indirildi');return}
+  try{await navigator.share({files:[f],title:'Sesli fotoğraf'})}
+  catch(e){
+    if(e.name==='AbortError')return;
+    if(e.name==='NotAllowedError'&&!(navigator.userActivation&&navigator.userActivation.isActive)){toast('Video hazır, göndermek için dokun');return}
+    dl(f,f.name);toast('Paylaşılamadı, video indirildi');
+  }
+}
 $('share').onclick=async()=>{
-  if(!cur)return;const b=$('share');b.disabled=true;b.textContent='Video hazırlanıyor…';
-  try{const f=await makeVideo(cur);
-    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Sesli fotoğraf'}).catch(()=>{})}
-    else{dl(f,f.name);toast('Video indirildi')}
-  }catch(e){toast(e.message||'Video oluşturulamadı')}
-  b.disabled=false;b.textContent='Video olarak paylaş';
+  if(!cur||vbusy)return;
+  if(isReady()){await sendVideo(vready.file);return}
+  const s=cur,rv=rev;vbusy=true;vready=null;paintShare();
+  try{const file=await makeVideo(s);vready={s,rev:rv,file}}
+  catch(e){toast(e.message||'Video oluşturulamadı')}
+  vbusy=false;paintShare();
+  if(isReady()&&$('view').classList.contains('on'))await sendVideo(vready.file);
 };
 $('save').onclick=async()=>{if(!cur)return;const s=cur;dl(await photoOut(s),'sesli-foto-'+s.id+'.jpg');const a=(await audioOf(s)).blob;setTimeout(()=>dl(a,'sesli-foto-'+s.id+'.wav'),600);toast('Fotoğraf ve ses indirildi')};
 $('del').onclick=()=>{$('dlgT').textContent='Bu sesli fotoğraf silinsin mi? Geri alınamaz.';$('dlg').style.display='flex'};
 $('no').onclick=()=>$('dlg').style.display='none';
-$('yes').onclick=async()=>{$('dlg').style.display='none';const id=cur.id;await tx('readwrite',s=>s.delete(id));shots=shots.filter(s=>s.id!==id);renderGrid();cur=null;show('gal');toast('Silindi')};
+$('yes').onclick=async()=>{$('dlg').style.display='none';const id=cur.id;await tx('readwrite',s=>s.delete(id));shots=shots.filter(s=>s.id!==id);renderGrid();cur=null;vready=null;show('gal');toast('Silindi')};
 
 /* ---------- düğmeler ---------- */
 $('opts').innerHTML=LENS.map(o=>`<button data-v="${o.v}" class="${o.v===total?'sel':''}">${o.l}</button>`).join('');

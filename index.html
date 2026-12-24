@@ -219,7 +219,7 @@ function fail(msg){const e=$('err');e.textContent=msg;e.style.display='block';sh
 async function openCam(){
   if(!window.isSecureContext||!navigator.mediaDevices){fail('Bu sayfa güvenli (https) bir adreste açılmalı, yoksa telefon kamerayı ve mikrofonu vermez.');return}
   try{
-    aStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true}});
+    await startMic();
     await startVideo();
     startAudio();
     show('cam');
@@ -227,16 +227,35 @@ async function openCam(){
     fail(e&&e.name==='NotAllowedError'?'Kamera ya da mikrofon izni verilmedi. Tarayıcı ayarlarından bu siteye kamera ve mikrofon izni verip tekrar dene.':'Kamera açılamadı: '+(e&&e.message||e));
   }
 }
+async function startMic(){
+  if(aStream)aStream.getTracks().forEach(t=>t.stop());
+  aStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true}});
+}
+/* Telefon kilitlenince ya da başka uygulamaya geçince sistem kamerayı ve mikrofonu kapatabilir; dönünce yeniden açar. */
+const dead=st=>!st||st.getTracks().some(t=>t.readyState==='ended');
+let waking=false;
+async function wakeCam(){
+  if(waking||document.hidden||!ac||!$('cam').classList.contains('on'))return;
+  waking=true;
+  try{
+    if(dead(aStream)){await startMic();plugMic()}
+    if(dead(vStream))await startVideo();else await $('vid').play().catch(()=>{});
+    if(ac.state!=='running')ac.resume().catch(()=>{});
+  }catch(e){fail('Kamera durdu ve yeniden açılamadı. Kamerayı aç düğmesine dokun.')}
+  waking=false;
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(!capture)filled=rpos=0;wakeCam()});
 async function startVideo(){
   if(vStream)vStream.getTracks().forEach(t=>t.stop());
   vStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1440}}});
   const v=$('vid');v.srcObject=vStream;v.classList.toggle('mirror',facing==='user');await v.play().catch(()=>{});
 }
+let micNode=null;
+function plugMic(){if(micNode)micNode.disconnect();micNode=ac.createMediaStreamSource(aStream);micNode.connect(proc)}
 function startAudio(){
-  if(ac)return;
+  if(ac){plugMic();ac.resume();return}
   ac=new (window.AudioContext||window.webkitAudioContext)();
   ac.resume();
-  const src=ac.createMediaStreamSource(aStream);
   proc=ac.createScriptProcessor(4096,1,1);
   ring=new Float32Array(Math.ceil(ac.sampleRate*PRE));
   proc.onaudioprocess=e=>{
@@ -247,7 +266,7 @@ function startAudio(){
     // seviye göstergesi
     let m=0;for(let i=0;i<d.length;i+=64)m=Math.max(m,Math.abs(d[i]));peaksLevel.shift();peaksLevel.push(m);
   };
-  src.connect(proc);proc.connect(ac.destination);
+  plugMic();proc.connect(ac.destination);
   requestAnimationFrame(drawMeter);
 }
 function drawMeter(){
@@ -516,7 +535,7 @@ $('shut').onclick=shoot;
 $('flip').onclick=async()=>{facing=facing==='environment'?'user':'environment';try{await startVideo()}catch(e){toast('Diğer kamera açılamadı')}};
 $('thumb').onclick=()=>show('gal');
 $('toGal0').onclick=()=>show('gal');
-$('back1').onclick=()=>vStream?show('cam'):show('start');
+$('back1').onclick=()=>{if(vStream){show('cam');wakeCam()}else show('start')};
 $('back2').onclick=()=>show('gal');
 document.addEventListener('keydown',e=>{if(e.key===' '&&$('cam').classList.contains('on')){e.preventDefault();shoot()}if(e.key==='Escape'&&$('view').classList.contains('on'))show('gal')});
 loadAll().then(()=>keepShots(shots.length>0));

@@ -64,6 +64,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #grid button{aspect-ratio:1;position:relative;padding:0;background:#222 center/cover;border-radius:4px}
 #grid button span{position:absolute;right:5px;bottom:5px;background:#000b;border-radius:999px;font-size:12px;padding:1px 7px;font-weight:700}
 #empty{color:var(--mute);text-align:center;padding:60px 24px}
+#keep{color:var(--mute);font-size:14px;text-align:center;margin:0;padding:16px 24px;display:none}
 /* görüntüleyici */
 #view{background:#000}
 #ph{flex:1;position:relative}
@@ -139,6 +140,7 @@ svg.i{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke
   </div>
   <div id="grid"></div>
   <p id="empty">Henüz sesli fotoğraf yok. Kamerayı açıp ilkini çek.</p>
+  <p id="keep">Fotoğrafların yalnızca bu telefonda duruyor. Yer azalırsa tarayıcı onları silebilir. Korumak için Sesli Foto'yu ana ekrana ekle, önemli olanları da indir.</p>
 </section>
 
 <section id="view" class="scr">
@@ -200,6 +202,17 @@ let dbp=null;
 function db(){return dbp||(dbp=new Promise((ok,no)=>{const r=indexedDB.open('sesliFoto',1);r.onupgradeneeded=()=>r.result.createObjectStore('shots',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}))}
 async function tx(mode,fn){const d=await db();return new Promise((ok,no)=>{const t=d.transaction('shots',mode);const st=t.objectStore('shots');const r=fn(st);t.oncomplete=()=>ok(r&&r.result);t.onerror=()=>no(t.error)})}
 async function loadAll(){try{shots=(await tx('readonly',s=>s.getAll()))||[];shots.sort((a,b)=>b.id-a.id)}catch(e){shots=[]}renderGrid()}
+
+/* Tarayıcıdan kayıtları kendiliğinden silmemesini ister; kabul etmezse galeride uyarı kalır. */
+let kept=false,askedKeep=false;
+async function keepShots(ask){
+  try{
+    kept=await navigator.storage.persisted();
+    if(!kept&&ask&&!askedKeep){askedKeep=true;kept=await navigator.storage.persist()}
+  }catch(e){}
+  paintKeep();
+}
+function paintKeep(){$('keep').style.display=shots.length&&!kept?'block':'none'}
 
 /* ---------- kamera + mikrofon ---------- */
 function fail(msg){const e=$('err');e.textContent=msg;e.style.display='block';show('start')}
@@ -282,7 +295,7 @@ async function finishCapture(){
   for(const ch of cp.chunks){const n=Math.min(ch.length,len-o);if(n<=0)break;pcm.set(ch.subarray(0,n),o);o+=n}
   const rate=ac.sampleRate,audio=wav(pcm,rate);
   const shot={id:Date.now(),photo:cp.photo,audio,thumb:cp.thumb,dur:len/rate,peaks:peaksOf(pcm),w:cp.w,h:cp.h};
-  try{await tx('readwrite',s=>s.put(shot));shots.unshift(shot);renderGrid();toast('Sesli fotoğraf kaydedildi')}
+  try{await tx('readwrite',s=>s.put(shot));shots.unshift(shot);renderGrid();toast('Sesli fotoğraf kaydedildi');keepShots(true)}
   catch(e){toast('Kaydedilemedi: telefonda yer kalmamış olabilir')}
   $('rec').style.display='none';$('ring').style.strokeDashoffset=232.5;
   $('shut').classList.remove('busy');busy=false;
@@ -307,7 +320,7 @@ function renderGrid(){
   const g=$('grid');g.innerHTML='';
   for(const s of shots){const b=document.createElement('button');b.style.backgroundImage=`url("${s.thumb}")`;b.setAttribute('aria-label',fmt(s.id)+' sesli fotoğraf');
     const sp=document.createElement('span');sp.textContent='♪ '+Math.round(s.dur)+' sn';b.append(sp);b.onclick=()=>openView(s);g.append(b)}
-  $('empty').style.display=shots.length?'none':'block';
+  $('empty').style.display=shots.length?'none':'block';paintKeep();
   $('thumb').style.backgroundImage=shots[0]?`url("${shots[0].thumb}")`:'none';
 }
 let urls=[];
@@ -506,7 +519,7 @@ $('toGal0').onclick=()=>show('gal');
 $('back1').onclick=()=>vStream?show('cam'):show('start');
 $('back2').onclick=()=>show('gal');
 document.addEventListener('keydown',e=>{if(e.key===' '&&$('cam').classList.contains('on')){e.preventDefault();shoot()}if(e.key==='Escape'&&$('view').classList.contains('on'))show('gal')});
-loadAll();
+loadAll().then(()=>keepShots(shots.length>0));
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>

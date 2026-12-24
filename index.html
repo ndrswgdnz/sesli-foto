@@ -277,7 +277,13 @@ function drawMeter(){
 $('meter').innerHTML='<b></b>'.repeat(24);
 
 /* ---------- çekim ---------- */
+/* Kayıt sürerken düğmeye yeniden basınca o ana kadarki ses saklanır. */
+function endEarly(){
+  if(!capture||!capture.got||performance.now()-capture.t0<700)return;
+  capture.need=Math.min(capture.need,capture.got);finishCapture();
+}
 async function shoot(){
+  if(capture){endEarly();return}
   if(busy||!ac)return;
   if(ac.state!=='running')await ac.resume();
   busy=true;$('shut').classList.add('busy');
@@ -297,14 +303,14 @@ async function shoot(){
   for(let i=0;i<filled;i++)pre[i]=ring[(rpos-filled+i+ring.length)%ring.length];
   const post=Math.max(1,total-PRE);
   capture={pre,chunks:[],got:0,need:Math.round(ac.sampleRate*post),photo,thumb,w:c.width,h:c.height,t0:performance.now(),post};
-  $('rec').style.display='flex';
+  $('rec').style.display='flex';$('shut').setAttribute('aria-label','Ses kaydını bitir');
   animRing();
 }
 function animRing(){
   if(!capture)return;
   const p=Math.min(1,(performance.now()-capture.t0)/(capture.post*1000));
   $('ring').style.strokeDashoffset=232.5*(1-p);
-  $('recT').textContent='Ses kaydediliyor · '+Math.ceil(capture.post*(1-p))+' sn';
+  $('recT').textContent='Kaydediliyor · '+Math.ceil(capture.post*(1-p))+' sn · bitirmek için bas';
   requestAnimationFrame(animRing);
 }
 async function finishCapture(){
@@ -317,7 +323,7 @@ async function finishCapture(){
   try{await tx('readwrite',s=>s.put(shot));shots.unshift(shot);renderGrid();toast('Sesli fotoğraf kaydedildi');keepShots(true)}
   catch(e){toast('Kaydedilemedi: telefonda yer kalmamış olabilir')}
   $('rec').style.display='none';$('ring').style.strokeDashoffset=232.5;
-  $('shut').classList.remove('busy');busy=false;
+  $('shut').classList.remove('busy');$('shut').setAttribute('aria-label','Sesli fotoğraf çek');busy=false;
 }
 function peaksOf(pcm){
   const N=64,step=Math.max(1,Math.floor(pcm.length/N)),peaks=[];let mx=0.0001;

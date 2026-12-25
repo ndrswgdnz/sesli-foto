@@ -439,7 +439,8 @@ async function previewSfx(k){
     const x=PC();await x.resume();const s=x.createBufferSource();s.buffer=r;s.connect(x.destination);s.start()}catch(e){}
 }
 $('fun').onclick=()=>{if(!cur)return;aud.pause();draft={caption:cur.caption||'',src:cur.src||'orig',fx:cur.fx||'normal',sfx:cur.sfx||'yok',voice:cur.voice||null};$('capIn').value=draft.caption;paintSheet();$('sheet').style.display='flex'};
-function stopVoice(){if(vrec&&vrec.state==='recording')vrec.stop()}
+let vdone=Promise.resolve();
+function stopVoice(){if(vrec&&vrec.state==='recording')vrec.stop();return vdone}
 $('recV').onclick=async()=>{
   if(vrec&&vrec.state==='recording'){stopVoice();return}
   try{
@@ -447,15 +448,17 @@ $('recV').onclick=async()=>{
     const type=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
     vrec=new MediaRecorder(st,type?{mimeType:type}:undefined);const parts=[];
     vrec.ondataavailable=e=>e.data.size&&parts.push(e.data);
+    let finish;vdone=new Promise(r=>finish=r);
     vrec.onstop=()=>{st.getTracks().forEach(t=>t.stop());clearTimeout(vrec.to);$('recV').classList.remove('on');$('recV').textContent='Repliği kendi sesimle kaydet';
-      if(parts.length){draft.voice=new Blob(parts,{type:parts[0].type||type});draft.src='voice'}paintSheet()};
+      if(parts.length){draft.voice=new Blob(parts,{type:parts[0].type||type});draft.src='voice'}paintSheet();finish()};
     vrec.start();vrec.to=setTimeout(stopVoice,15000);
     $('recV').classList.add('on');$('recV').textContent='Kaydediliyor… bitirmek için dokun';
   }catch(e){toast('Mikrofon açılamadı')}
 };
 $('sNo').onclick=()=>{stopVoice();$('sheet').style.display='none'};
 $('sOk').onclick=async()=>{
-  stopVoice();$('sheet').style.display='none';
+  await stopVoice(); // kayıt sürüyorsa önce sesin hazır olmasını bekle
+  $('sheet').style.display='none';
   Object.assign(cur,{caption:$('capIn').value.trim(),src:draft.src,fx:draft.fx,sfx:draft.sfx,voice:draft.voice});delete cur._mix;rev++;
   try{const {_mix,...rec}=cur;await tx('readwrite',s=>s.put(rec))}catch(e){toast('Kaydedilemedi')}
   openView(cur);

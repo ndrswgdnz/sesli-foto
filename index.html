@@ -177,7 +177,7 @@ svg.i{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke
   <div class="chips" id="fxChips"></div>
   <h3>Sonuna komik ses</h3>
   <div class="chips" id="sfxChips"></div>
-  <div class="sbtns"><button class="ghost" id="sNo">Vazgeç</button><button class="big" id="sOk" style="padding:10px 24px;font-size:16px">Uygula</button></div>
+  <div class="sbtns"><button class="ghost" id="sPlay" style="margin-right:auto">Dinle</button><button class="ghost" id="sNo">Vazgeç</button><button class="big" id="sOk" style="padding:10px 24px;font-size:16px">Uygula</button></div>
 </div></div>
 <div id="dlg"><div><p id="dlgT"></p><div class="row"><button class="ghost" id="no">Vazgeç</button><button class="big" id="yes" style="padding:10px 22px;font-size:16px">Sil</button></div></div></div>
 <div id="toast"></div>
@@ -195,6 +195,18 @@ let shots=[],cur=null,peaksLevel=new Array(24).fill(0);
 
 /* ---------- ekranlar ---------- */
 function show(id){for(const s of document.querySelectorAll('.scr'))s.classList.toggle('on',s.id===id);if(id!=='view'){$('aud').pause()}}
+/* Telefonun geri tuşu uygulamadan çıkmasın, bir önceki ekrana dönsün: galeri, fotoğraf ve pencereler birer geçmiş adımıdır. */
+history.replaceState(null,'');
+let popping=0;
+function nav(s){if(!history.state||history.state.s!==s)history.pushState({s},'')}
+function back(){if(Date.now()-popping<600)return;popping=Date.now();history.back()}
+addEventListener('popstate',e=>{
+  popping=0;const s=e.state&&e.state.s;
+  if($('sheet').style.display==='flex'){stopVoice();stopPv();$('sheet').style.display='none'}
+  $('dlg').style.display='none';
+  if(!s)show(vStream?'cam':'start');else if(s==='gal'||!cur)show('gal');else show('view');
+  if(!s&&vStream)wakeCam();
+});
 function toast(t){const e=$('toast');e.textContent=t;e.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.opacity=0,2200)}
 
 /* ---------- veritabanı ---------- */
@@ -344,7 +356,7 @@ const fmt=id=>new Date(id).toLocaleString('tr-TR',{day:'numeric',month:'long',ho
 function renderGrid(){
   const g=$('grid');g.innerHTML='';
   for(const s of shots){const b=document.createElement('button');b.style.backgroundImage=`url("${s.thumb}")`;b.setAttribute('aria-label',fmt(s.id)+' sesli fotoğraf');
-    const sp=document.createElement('span');sp.textContent='♪ '+Math.round(s.dur)+' sn';b.append(sp);b.onclick=()=>openView(s);g.append(b)}
+    const sp=document.createElement('span');sp.textContent='♪ '+Math.round(s.dur)+' sn';b.append(sp);b.onclick=()=>{nav('view');openView(s)};g.append(b)}
   $('empty').style.display=shots.length?'none':'block';paintKeep();
   $('thumb').style.backgroundImage=shots[0]?`url("${shots[0].thumb}")`:'none';
 }
@@ -425,7 +437,21 @@ const SFX=[
 ];
 let draft=null,vrec=null;
 function chips(el,list,val,onPick){el.innerHTML='';for(const x of list){const b=document.createElement('button');b.textContent=x.l;b.classList.toggle('sel',x.k===val);b.onclick=()=>onPick(x.k);el.append(b)}}
+/* Uygulamadan önce dinleme: seçilen ses, efekt ve komik ses birlikte çalar. */
+let pv=null,pvn=0;
+function stopPv(){pvn++;if(pv){try{pv.stop()}catch(e){}pv=null}$('sPlay').textContent='Dinle'}
+$('sPlay').onclick=async()=>{
+  if($('sPlay').textContent!=='Dinle'){stopPv();return}
+  const x=PC();x.resume();await stopVoice();
+  const n=++pvn;$('sPlay').textContent='Durdur';
+  try{
+    const {src,fx,sfx,voice}=draft,m=await audioOf({audio:cur.audio,peaks:cur.peaks,dur:cur.dur,src,fx,sfx,voice}),b=await decode(m.blob);
+    if(n!==pvn)return;
+    pv=x.createBufferSource();pv.buffer=b;pv.connect(x.destination);pv.onended=()=>{if(n===pvn)stopPv()};pv.start();
+  }catch(e){if(n===pvn){stopPv();toast('Ses çalınamadı')}}
+};
 function paintSheet(){
+  stopPv();
   chips($('srcChips'),[{k:'orig',l:'Fotoğrafın sesi'},...(draft.voice?[{k:'voice',l:'Benim sesim'}]:[])],draft.src,k=>{draft.src=k;paintSheet()});
   chips($('fxChips'),FX,draft.fx,k=>{draft.fx=k;paintSheet()});
   chips($('sfxChips'),SFX,draft.sfx,k=>{draft.sfx=k;paintSheet();previewSfx(k)});
@@ -438,24 +464,28 @@ async function previewSfx(k){
   try{const o=new OAC(1,Math.ceil(44100*(sf.d+.2)),44100);sf.f(o,.05);const r=await new Promise((ok,no)=>{o.oncomplete=e=>ok(e.renderedBuffer);const p=o.startRendering();if(p&&p.then)p.then(ok,no)});
     const x=PC();await x.resume();const s=x.createBufferSource();s.buffer=r;s.connect(x.destination);s.start()}catch(e){}
 }
-$('fun').onclick=()=>{if(!cur)return;aud.pause();draft={caption:cur.caption||'',src:cur.src||'orig',fx:cur.fx||'normal',sfx:cur.sfx||'yok',voice:cur.voice||null};$('capIn').value=draft.caption;paintSheet();$('sheet').style.display='flex'};
-function stopVoice(){if(vrec&&vrec.state==='recording')vrec.stop()}
+$('fun').onclick=()=>{if(!cur)return;aud.pause();draft={caption:cur.caption||'',src:cur.src||'orig',fx:cur.fx||'normal',sfx:cur.sfx||'yok',voice:cur.voice||null};$('capIn').value=draft.caption;paintSheet();$('sheet').style.display='flex';nav('sheet')};
+let vdone=Promise.resolve();
+function stopVoice(){if(vrec&&vrec.state==='recording')vrec.stop();return vdone}
 $('recV').onclick=async()=>{
   if(vrec&&vrec.state==='recording'){stopVoice();return}
+  stopPv();
   try{
     const st=await navigator.mediaDevices.getUserMedia({audio:true});
     const type=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
     vrec=new MediaRecorder(st,type?{mimeType:type}:undefined);const parts=[];
     vrec.ondataavailable=e=>e.data.size&&parts.push(e.data);
+    let finish;vdone=new Promise(r=>finish=r);
     vrec.onstop=()=>{st.getTracks().forEach(t=>t.stop());clearTimeout(vrec.to);$('recV').classList.remove('on');$('recV').textContent='Repliği kendi sesimle kaydet';
-      if(parts.length){draft.voice=new Blob(parts,{type:parts[0].type||type});draft.src='voice'}paintSheet()};
+      if(parts.length){draft.voice=new Blob(parts,{type:parts[0].type||type});draft.src='voice'}paintSheet();finish()};
     vrec.start();vrec.to=setTimeout(stopVoice,15000);
     $('recV').classList.add('on');$('recV').textContent='Kaydediliyor… bitirmek için dokun';
   }catch(e){toast('Mikrofon açılamadı')}
 };
-$('sNo').onclick=()=>{stopVoice();$('sheet').style.display='none'};
+$('sNo').onclick=back;
 $('sOk').onclick=async()=>{
-  stopVoice();$('sheet').style.display='none';
+  await stopVoice(); // kayıt sürüyorsa önce sesin hazır olmasını bekle
+  stopPv();$('sheet').style.display='none';back();
   Object.assign(cur,{caption:$('capIn').value.trim(),src:draft.src,fx:draft.fx,sfx:draft.sfx,voice:draft.voice});delete cur._mix;rev++;
   try{const {_mix,...rec}=cur;await tx('readwrite',s=>s.put(rec))}catch(e){toast('Kaydedilemedi')}
   openView(cur);
@@ -538,9 +568,9 @@ $('share').onclick=async()=>{
   if(isReady()&&$('view').classList.contains('on'))await sendVideo(vready.file);
 };
 $('save').onclick=async()=>{if(!cur)return;const s=cur;dl(await photoOut(s),'sesli-foto-'+s.id+'.jpg');const a=(await audioOf(s)).blob;setTimeout(()=>dl(a,'sesli-foto-'+s.id+'.wav'),600);toast('Fotoğraf ve ses indirildi')};
-$('del').onclick=()=>{$('dlgT').textContent='Bu sesli fotoğraf silinsin mi? Geri alınamaz.';$('dlg').style.display='flex'};
-$('no').onclick=()=>$('dlg').style.display='none';
-$('yes').onclick=async()=>{$('dlg').style.display='none';const id=cur.id;await tx('readwrite',s=>s.delete(id));shots=shots.filter(s=>s.id!==id);renderGrid();cur=null;vready=null;show('gal');toast('Silindi')};
+$('del').onclick=()=>{$('dlgT').textContent='Bu sesli fotoğraf silinsin mi? Geri alınamaz.';$('dlg').style.display='flex';nav('dlg')};
+$('no').onclick=back;
+$('yes').onclick=async()=>{$('dlg').style.display='none';const id=cur.id;await tx('readwrite',s=>s.delete(id));shots=shots.filter(s=>s.id!==id);renderGrid();cur=null;vready=null;show('gal');history.go(-2);toast('Silindi')};
 
 /* ---------- düğmeler ---------- */
 $('opts').innerHTML=LENS.map(o=>`<button data-v="${o.v}" class="${o.v===total?'sel':''}">${o.l}</button>`).join('');
@@ -548,11 +578,9 @@ $('opts').onclick=e=>{const v=+e.target.dataset.v;if(!v)return;total=v;try{local
 $('go').onclick=openCam;
 $('shut').onclick=shoot;
 $('flip').onclick=async()=>{facing=facing==='environment'?'user':'environment';try{await startVideo()}catch(e){toast('Diğer kamera açılamadı')}};
-$('thumb').onclick=()=>show('gal');
-$('toGal0').onclick=()=>show('gal');
-$('back1').onclick=()=>{if(vStream){show('cam');wakeCam()}else show('start')};
-$('back2').onclick=()=>show('gal');
-document.addEventListener('keydown',e=>{if(e.key===' '&&$('cam').classList.contains('on')){e.preventDefault();shoot()}if($('view').classList.contains('on')&&$('sheet').style.display!=='flex'&&$('dlg').style.display!=='flex'){if(e.key==='Escape')show('gal');if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)}});
+$('thumb').onclick=$('toGal0').onclick=()=>{nav('gal');show('gal')};
+$('back1').onclick=$('back2').onclick=back;
+document.addEventListener('keydown',e=>{if(e.key===' '&&$('cam').classList.contains('on')){e.preventDefault();shoot()}if($('view').classList.contains('on')&&$('sheet').style.display!=='flex'&&$('dlg').style.display!=='flex'){if(e.key==='Escape')back();if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)}});
 loadAll().then(()=>keepShots(shots.length>0));
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }

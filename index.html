@@ -67,7 +67,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #keep{color:var(--mute);font-size:14px;text-align:center;margin:0;padding:16px 24px;display:none}
 /* görüntüleyici */
 #view{background:#000}
-#ph{flex:1;position:relative}
+#ph{flex:1;position:relative;touch-action:pan-y pinch-zoom}
 #ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 #vbar{padding:12px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;background:#000}
 #wave{height:56px;display:flex;align-items:center;gap:2px;cursor:pointer}
@@ -219,7 +219,7 @@ function fail(msg){const e=$('err');e.textContent=msg;e.style.display='block';sh
 async function openCam(){
   if(!window.isSecureContext||!navigator.mediaDevices){fail('Bu sayfa güvenli (https) bir adreste açılmalı, yoksa telefon kamerayı ve mikrofonu vermez.');return}
   try{
-    aStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true}});
+    await startMic();
     await startVideo();
     startAudio();
     show('cam');
@@ -227,16 +227,35 @@ async function openCam(){
     fail(e&&e.name==='NotAllowedError'?'Kamera ya da mikrofon izni verilmedi. Tarayıcı ayarlarından bu siteye kamera ve mikrofon izni verip tekrar dene.':'Kamera açılamadı: '+(e&&e.message||e));
   }
 }
+async function startMic(){
+  if(aStream)aStream.getTracks().forEach(t=>t.stop());
+  aStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true}});
+}
+/* Telefon kilitlenince ya da başka uygulamaya geçince sistem kamerayı ve mikrofonu kapatabilir; dönünce yeniden açar. */
+const dead=st=>!st||st.getTracks().some(t=>t.readyState==='ended');
+let waking=false;
+async function wakeCam(){
+  if(waking||document.hidden||!ac||!$('cam').classList.contains('on'))return;
+  waking=true;
+  try{
+    if(dead(aStream)){await startMic();plugMic()}
+    if(dead(vStream))await startVideo();else await $('vid').play().catch(()=>{});
+    if(ac.state!=='running')ac.resume().catch(()=>{});
+  }catch(e){fail('Kamera durdu ve yeniden açılamadı. Kamerayı aç düğmesine dokun.')}
+  waking=false;
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(!capture)filled=rpos=0;wakeCam()});
 async function startVideo(){
   if(vStream)vStream.getTracks().forEach(t=>t.stop());
   vStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1440}}});
   const v=$('vid');v.srcObject=vStream;v.classList.toggle('mirror',facing==='user');await v.play().catch(()=>{});
 }
+let micNode=null;
+function plugMic(){if(micNode)micNode.disconnect();micNode=ac.createMediaStreamSource(aStream);micNode.connect(proc)}
 function startAudio(){
-  if(ac)return;
+  if(ac){plugMic();ac.resume();return}
   ac=new (window.AudioContext||window.webkitAudioContext)();
   ac.resume();
-  const src=ac.createMediaStreamSource(aStream);
   proc=ac.createScriptProcessor(4096,1,1);
   ring=new Float32Array(Math.ceil(ac.sampleRate*PRE));
   proc.onaudioprocess=e=>{
@@ -247,7 +266,7 @@ function startAudio(){
     // seviye göstergesi
     let m=0;for(let i=0;i<d.length;i+=64)m=Math.max(m,Math.abs(d[i]));peaksLevel.shift();peaksLevel.push(m);
   };
-  src.connect(proc);proc.connect(ac.destination);
+  plugMic();proc.connect(ac.destination);
   requestAnimationFrame(drawMeter);
 }
 function drawMeter(){
@@ -258,7 +277,13 @@ function drawMeter(){
 $('meter').innerHTML='<b></b>'.repeat(24);
 
 /* ---------- çekim ---------- */
+/* Kayıt sürerken düğmeye yeniden basınca o ana kadarki ses saklanır. */
+function endEarly(){
+  if(!capture||!capture.got||performance.now()-capture.t0<700)return;
+  capture.need=Math.min(capture.need,capture.got);finishCapture();
+}
 async function shoot(){
+  if(capture){endEarly();return}
   if(busy||!ac)return;
   if(ac.state!=='running')await ac.resume();
   busy=true;$('shut').classList.add('busy');
@@ -278,14 +303,14 @@ async function shoot(){
   for(let i=0;i<filled;i++)pre[i]=ring[(rpos-filled+i+ring.length)%ring.length];
   const post=Math.max(1,total-PRE);
   capture={pre,chunks:[],got:0,need:Math.round(ac.sampleRate*post),photo,thumb,w:c.width,h:c.height,t0:performance.now(),post};
-  $('rec').style.display='flex';
+  $('rec').style.display='flex';$('shut').setAttribute('aria-label','Ses kaydını bitir');
   animRing();
 }
 function animRing(){
   if(!capture)return;
   const p=Math.min(1,(performance.now()-capture.t0)/(capture.post*1000));
   $('ring').style.strokeDashoffset=232.5*(1-p);
-  $('recT').textContent='Ses kaydediliyor · '+Math.ceil(capture.post*(1-p))+' sn';
+  $('recT').textContent='Kaydediliyor · '+Math.ceil(capture.post*(1-p))+' sn · bitirmek için bas';
   requestAnimationFrame(animRing);
 }
 async function finishCapture(){
@@ -298,7 +323,7 @@ async function finishCapture(){
   try{await tx('readwrite',s=>s.put(shot));shots.unshift(shot);renderGrid();toast('Sesli fotoğraf kaydedildi');keepShots(true)}
   catch(e){toast('Kaydedilemedi: telefonda yer kalmamış olabilir')}
   $('rec').style.display='none';$('ring').style.strokeDashoffset=232.5;
-  $('shut').classList.remove('busy');busy=false;
+  $('shut').classList.remove('busy');$('shut').setAttribute('aria-label','Sesli fotoğraf çek');busy=false;
 }
 function peaksOf(pcm){
   const N=64,step=Math.max(1,Math.floor(pcm.length/N)),peaks=[];let mx=0.0001;
@@ -456,6 +481,15 @@ aud.onplay=aud.onpause=()=>{$('pico').innerHTML=aud.paused?'<path d="M7 4l13 8-1
 aud.onended=()=>{for(const b of $('wave').children)b.classList.add('p')};
 $('play').onclick=()=>aud.paused?aud.play().catch(()=>{}):aud.pause();
 $('pimg').onclick=$('play').onclick;
+/* Fotoğrafı yana kaydırınca sonraki (sola) ya da önceki (sağa) açılır. */
+function step(d){const n=shots[shots.indexOf(cur)+d];if(n)openView(n);else toast(d>0?'Son fotoğraf':'İlk fotoğraf')}
+let sw0=null;
+$('ph').addEventListener('touchstart',e=>{sw0=e.touches.length===1?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null},{passive:true});
+$('ph').addEventListener('touchend',e=>{
+  if(!sw0||!cur)return;const t=e.changedTouches[0],dx=t.clientX-sw0.x,dy=t.clientY-sw0.y;sw0=null;
+  if(Math.abs(dx)<50||Math.abs(dx)<Math.abs(dy)*1.5)return;
+  if(e.cancelable)e.preventDefault();step(dx<0?1:-1);
+});
 $('wave').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();aud.currentTime=(e.clientX-r.left)/r.width*(aud.duration||cur.dur);aud.play().catch(()=>{})};
 
 /* ---------- paylaş / indir / sil ---------- */
@@ -516,9 +550,9 @@ $('shut').onclick=shoot;
 $('flip').onclick=async()=>{facing=facing==='environment'?'user':'environment';try{await startVideo()}catch(e){toast('Diğer kamera açılamadı')}};
 $('thumb').onclick=()=>show('gal');
 $('toGal0').onclick=()=>show('gal');
-$('back1').onclick=()=>vStream?show('cam'):show('start');
+$('back1').onclick=()=>{if(vStream){show('cam');wakeCam()}else show('start')};
 $('back2').onclick=()=>show('gal');
-document.addEventListener('keydown',e=>{if(e.key===' '&&$('cam').classList.contains('on')){e.preventDefault();shoot()}if(e.key==='Escape'&&$('view').classList.contains('on'))show('gal')});
+document.addEventListener('keydown',e=>{if(e.key===' '&&$('cam').classList.contains('on')){e.preventDefault();shoot()}if($('view').classList.contains('on')&&$('sheet').style.display!=='flex'&&$('dlg').style.display!=='flex'){if(e.key==='Escape')show('gal');if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)}});
 loadAll().then(()=>keepShots(shots.length>0));
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
